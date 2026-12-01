@@ -190,7 +190,7 @@ describe("Connect samples", () => {
     }
   });
 
-  it("gives the sheets asked for; the route analysis is of the month the workbook was made", async () => {
+  it("gives the sheets asked for; the route analysis is of the month its weekdays say", async () => {
     const samples = unmarked();
     const one = (created: Date) => connectSampleWorkbook({ kinds: ["ROUTE"], samples, created });
     const book = new ExcelJS.Workbook();
@@ -213,9 +213,10 @@ describe("Connect samples", () => {
       { id: "2026-11|TSM_TST_1|TSM_TST_1|900001", days: { "02": "P", "09": "O" } },
       { id: "2026-11|TSM_TST_1|TSM_TST_1|900002", days: { "03": "X", "07": "U" } },
     ]);
-    // Made in another month, it is that month's.
+    // Made a few months later, it is still November's: the weekdays over its days say so (2.11
+    // is a Monday), whenever the file is made.
     const [later] = await parseWorkbook(await one(new Date("2027-02-15T07:00:00Z")));
-    expect(later!.rows.map((r) => r.record.month)).toEqual(Array(4).fill("2027-02"));
+    expect(later!.rows.map((r) => r.record.month)).toEqual(Array(4).fill("2026-11"));
     // With the mark on, the same sheet has no rows.
     expect(await parseWorkbook(await connectSampleWorkbook({ kinds: ["ROUTE"] }))).toEqual([
       { kind: "ROUTE", rows: [], skipped: 0, samples: 4 },
