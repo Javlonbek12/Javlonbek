@@ -167,7 +167,15 @@ describe("S&OP", () => {
     expect(stored?.skus.map((s) => s.name)).toEqual(["SKU A", "SKU B", "SKU OLD", "SKU N"]);
 
     signIn(user.id);
-    render(await SopOverviewPage());
+    // The page is opened on the 28th: on the 1st and 2nd of a month no step has started yet and
+    // the calendar has no «сейчас» (only the clock is set, timers run as they do).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-28T07:00:00Z"));
+    try {
+      render(await SopOverviewPage());
+    } finally {
+      vi.useRealTimers();
+    }
     expect(screen.getByText("Plan_261113.xlsx")).toBeInTheDocument();
     expect(screen.getByText("Что сделать сейчас")).toBeInTheDocument();
     expect(screen.getByText("Чек-лист цикла Nov'26")).toBeInTheDocument();
