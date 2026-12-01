@@ -116,7 +116,8 @@ describe("Connect analytics: upload and downloads", () => {
         101,
         "Тестоград",
         "Retail",
-        "01.10.2026 09:00",
+        // A request made after the bot's last check: it does not move «Данные по …».
+        "07.10.2026 09:00",
         "2026-10",
         50,
         "positive",
@@ -150,7 +151,7 @@ describe("Connect analytics: upload and downloads", () => {
       { name: "oos.xlsx", sheets: [{ ...sheet, ...oct5, kind: "OOS", created: 3, test: 1 }] },
       {
         name: "ism.xlsx",
-        sheets: [{ ...sheet, kind: "PAYMENT", created: 1, from: "2026-10-01", to: "2026-10-01" }],
+        sheets: [{ ...sheet, kind: "PAYMENT", created: 1, from: "2026-10-07", to: "2026-10-07" }],
       },
     ]);
     expect(await connectDataDate()).toBe("2026-10-05");

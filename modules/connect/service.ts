@@ -223,9 +223,23 @@ export async function connectDataDate(): Promise<string | null> {
   const { _max } = await db.connectRecord.aggregate({
     // People and positions have no day; sales have their own date in the orders block.
     // …and the client base none; a route analysis is a month so far, not the bot's data; the
-    // visit times only add to the route analysis.
+    // visit times only add to the route analysis. ISM payment requests are counted by months and
+    // are made ahead (one of 01.12.2026 in a November export put the default week on a week
+    // without visits); ISM checklists and BDM audits are not shown. So the day is the visits'.
     where: {
-      kind: { notIn: ["SU_PERSON", "SU_POSITION", "SALE", "CLIENT", "ROUTE", "SU_VISIT_TIME"] },
+      kind: {
+        notIn: [
+          "SU_PERSON",
+          "SU_POSITION",
+          "SALE",
+          "CLIENT",
+          "ROUTE",
+          "SU_VISIT_TIME",
+          "PAYMENT",
+          "ISM_CHECK",
+          "AUDIT",
+        ],
+      },
     },
     _max: { day: true },
   });
