@@ -9,6 +9,7 @@ import { linkedPositionCodes, managerTree, type Hierarchy } from "./hierarchy";
 import { connectInsights } from "./insights";
 import { personCode, titleKey } from "./parse";
 import type { StaffFilter } from "./routes";
+import { routeVisitTimes } from "./route-visits";
 import { buildRoutesBlock, loadRouteSource, routeZones } from "./routes-report";
 import type { RecoveryBase } from "./recovery";
 import {
@@ -228,11 +229,19 @@ export async function buildConnectReport(
   const choice = [...codes, ...routeOnly.map((z) => z.zone)];
   const chosen = query.person && choice.find((c) => titleKey(c) === titleKey(query.person!));
   const person = chosen || (options.own && query.view === "executor" ? (choice[0] ?? null) : null);
+  // The visits read from the route analysis among those the level shows, and their times.
+  const shown =
+    query.view === "exec" ? null : query.view === "executor" && person ? new Set([person]) : scope;
+  const timeDays = new Set(data.routeTimeDays ?? []);
   const routes = await buildRoutesBlock(routeSource, {
     period,
     query: { ...query, person },
     scope,
-    visitDays: data.routeDays,
+    visitSource: {
+      days: data.routeDays ?? [],
+      ...routeVisitTimes(data.suVisits.filter((v) => inScope(shown, v.person))),
+      noTimeDays: (data.routeDays ?? []).filter((day) => !timeDays.has(day)),
+    },
     targets: { attendance: rules.attendance, hitRate: rules.hitRate },
   });
   const paymentsOf = (allowed: Set<string> | null) =>
@@ -329,6 +338,20 @@ export function formatMoney(value: number) {
 }
 
 export const formatNumber = (value: number) => new Intl.NumberFormat(intlLocale()).format(value);
+
+// Under the «Во время визита» tile: what the share is of. Only the visits with a start and an
+// end can be checked: when some of those with something in Connect have none (visits read from
+// the route analysis that the visit-time report has no time for), the tile says how many it
+// counted; when none has, that nothing was checked.
+export function inTimeNote(v: { timed: number; withConnect: number }) {
+  if (!v.timed && v.withConnect) return t("connect.routes.noTimes");
+  if (v.timed < v.withConnect)
+    return t("connect.visits.inTimePartNote", {
+      timed: formatNumber(v.timed),
+      connected: formatNumber(v.withConnect),
+    });
+  return t("connect.visits.inTimeNote");
+}
 
 export const monthLabel = (month: string) => formatMonth(`${month}-01`);
 

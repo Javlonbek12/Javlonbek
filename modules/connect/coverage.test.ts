@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dayRows } from "@/tests/helpers/connect-coverage";
+import { coverageOf, dayRows } from "@/tests/helpers/connect-coverage";
 
 import {
   activeDays,
@@ -12,6 +12,7 @@ import {
   PERIOD_RULE,
   targetDay,
   UPLOAD_KINDS,
+  visitSource,
   weekdayOf,
   workdays,
 } from "./coverage";
@@ -21,6 +22,23 @@ describe("what is loaded", () => {
     expect([...UPLOAD_KINDS].sort()).toEqual(Object.keys(PERIOD_RULE).sort());
     expect(KIND_GROUPS.smartup).toContain("SALE");
     expect(KIND_GROUPS.bot).toContain("PAYMENT");
+    // The route analysis and the visit times go together, before the detail that stands for both.
+    expect(KIND_GROUPS.smartup.slice(0, 3)).toEqual(["ROUTE", "SU_VISIT_TIME", "SU_VISIT"]);
+    expect(PERIOD_RULE.SU_VISIT_TIME).toBe("days");
+    // The visit times are in no block by themselves: they add to the route analysis.
+    expect(BLOCKS.flatMap((block) => BLOCK_DATA[block].days)).not.toContain("SU_VISIT_TIME");
+  });
+
+  it("which of the two reports about the visits is in use", () => {
+    const detail = { SU_VISIT: dayRows("2026-11-02", "2026-11-20") };
+    const times = (to: string) => ({ SU_VISIT_TIME: dayRows("2026-11-02", to) });
+    expect(visitSource(coverageOf({ VISIT: dayRows("2026-11-02", "2026-11-20") }))).toBeNull();
+    expect(visitSource(coverageOf(detail))).toBe("detail");
+    expect(visitSource(coverageOf(times("2026-11-20")))).toBe("times");
+    // Both: the one that reaches the later day; the same day — the detail, which wins a day.
+    expect(visitSource(coverageOf({ ...detail, ...times("2026-11-27") }))).toBe("times");
+    expect(visitSource(coverageOf({ ...detail, ...times("2026-11-20") }))).toBe("detail");
+    expect(visitSource(coverageOf({ ...detail, ...times("2026-11-13") }))).toBe("detail");
   });
 
   it("every block names its data; a lead is one of them", () => {

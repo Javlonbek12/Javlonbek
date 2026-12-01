@@ -1127,6 +1127,11 @@ enum ConnectKind {
   // A BDM's audit visit (the bot's «BDM Audit» questionnaire): kept apart from the TSMs' Market
   // Visits.
   AUDIT
+  // Smart Up's «Конструктор отчётов» with the start and the end of every made visit: one person's
+  // day with the clients visited on it and each visit's times inside the row (ID — staff|day); an
+  // upload replaces the visits of its days. A visit read from the route analysis takes its times
+  // from here.
+  SU_VISIT_TIME
 }
 
 // One row of an export. Uploading a newer export updates the rows with the same ID; a Smart Up

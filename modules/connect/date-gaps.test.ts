@@ -153,13 +153,143 @@ describe("dates that do not match", () => {
       "ORDER none 2026-11-02..2026-11-30",
     ]);
     expect(gapText(gaps[0]!, TODAY).title).toBe("Визиты Smart Up (детализация): не загружено");
-    // Only the route analysis: the visits come from it, the detail is still asked for.
+    // Either way of having the visits will do.
+    expect(gapText(gaps[0]!, TODAY).fix).toBe(
+      "«Анализ маршрута» за эти месяцы и «Визиты Smart Up (время визитов)» за 2–30 ноября — или «Визиты Smart Up (детализация)» за 2–30 ноября.",
+    );
+    // Only the route analysis: the visits come from it, and what is missing is their times —
+    // the visit-time report, or the detail in its place.
     const routed = coverageOf(
       { VISIT: field(), OOS: field(), ORDER: field() },
       { routeMonths: { "2026-11": "2026-11-30" } },
     );
-    expect(short(findGaps(routed, TODAY)).filter((g) => g.startsWith("SU_VISIT"))).toEqual([
-      "SU_VISIT none via route 2026-11-02..2026-11-30",
+    const viaRoute = findGaps(routed, TODAY).filter((g) => g.kind.startsWith("SU_VISIT"));
+    expect(short(viaRoute)).toEqual(["SU_VISIT_TIME none via route 2026-11-02..2026-11-30"]);
+    expect(viaRoute[0]!.blocks).toEqual(["visits", "attention"]);
+    const text = gapText(viaRoute[0]!, TODAY);
+    expect(text.title).toBe("Визиты Smart Up (время визитов): не загружено");
+    expect(text.detail).toContain("«во время визита» не проверяется");
+    expect(text.fix).toBe(
+      "Визиты Smart Up (время визитов) — за 2–30 ноября. Подойдёт и «Визиты Smart Up (детализация)» за те же дни: в ней есть и визиты, и их время.",
+    );
+  });
+
+  // The owner's working set: the route analysis (plan and fact) with the visit times, the
+  // bot's exports, sales and the tables — no visit detail at all.
+  const routeAndTimes = (timesTo = NOV.to, timesFrom = NOV.from) =>
+    coverageOf(
+      {
+        // Reps and TSMs alike: Saturdays too.
+        SU_VISIT_TIME: dayRows(timesFrom, timesTo, 3000, [7]),
+        VISIT: field(),
+        OOS: field(),
+        ORDER: dayRows(NOV.from, NOV.to, 150),
+        SALE: dayRows("2026-09-01", NOV.to, 1500, [7]),
+      },
+      {
+        routeMonths: { "2026-11": "2026-11-30" },
+        kinds: { CLIENT: loadedOn("2026-11-30"), SU_POSITION: loadedOn("2026-11-30") },
+      },
+    );
+
+  it("the route analysis with the visit times lacks nothing: the detail is not asked for", () => {
+    expect(findGaps(routeAndTimes(), TODAY)).toEqual([]);
+    expect(matchedThrough(routeAndTimes(), TODAY)).toBe("2026-11-30");
+    // The same next to an old visit detail of September: the times are what is in use.
+    const withOldDetail = routeAndTimes();
+    withOldDetail.days.SU_VISIT = field("2026-09-30", "2026-09-01");
+    withOldDetail.kinds.SU_VISIT = {
+      rows: 1000,
+      from: "2026-09-01",
+      to: "2026-09-30",
+      loadedDay: null,
+      exportDay: null,
+    };
+    expect(findGaps(withOldDetail, TODAY).filter((g) => g.kind === "SU_VISIT")).toEqual([]);
+  });
+
+  it("the visit times end earlier than the route analysis and the bot's data", () => {
+    const gaps = findGaps(routeAndTimes("2026-11-21"), TODAY);
+    expect(short(gaps)).toEqual(["SU_VISIT_TIME tail via route 2026-11-23..2026-11-30"]);
+    const [gap] = gaps;
+    // The bot's working days: the Saturday inside has no questionnaires to check against.
+    expect(gap!.dates).toHaveLength(6);
+    expect(gap).toMatchObject({ loaded: "2026-11-21", recent: true });
+    expect(gap!.blocks).toEqual(["visits", "attention"]);
+    expect(gap!.against).toEqual(expect.arrayContaining(["VISIT", "OOS"]));
+    const text = gapText(gap!, TODAY);
+    expect(text.title).toBe("Визиты Smart Up (время визитов): нет за 23–30 ноября");
+    expect(text.detail).toContain("Загружено по 21 ноября. А по 30 ноября уже есть: ");
+    expect(text.detail).toContain("берутся из «Анализа маршрута»");
+    // The report in use is the one asked for, and no other.
+    expect(text.fix).toBe("Визиты Smart Up (время визитов) — за 23–30 ноября.");
+    // The visits themselves are there: the day everything reaches does not move, and the
+    // analytics page says it at the block, not in its notice.
+    expect(matchedThrough(routeAndTimes("2026-11-21"), TODAY)).toBe("2026-11-30");
+    expect(periodGaps(gaps, NOV, TODAY)).toEqual([]);
+    // It starts later, and misses days inside: the same thresholds as any daily kind.
+    const late = routeAndTimes(NOV.to, "2026-11-09");
+    for (const day of ["2026-11-17", "2026-11-18"]) delete late.days.SU_VISIT_TIME![day];
+    // One day alone is not reported.
+    delete late.days.SU_VISIT_TIME!["2026-11-26"];
+    expect(short(findGaps(late, TODAY))).toEqual([
+      "SU_VISIT_TIME hole via route 2026-11-17..2026-11-18",
+      "SU_VISIT_TIME head via route 2026-11-02..2026-11-06",
+    ]);
+  });
+
+  it("the visit times without the route analysis of their month do nothing by themselves", () => {
+    // The times go on into December; December's route analysis is not loaded yet.
+    const coverage = routeAndTimes("2026-12-05");
+    const bot = field("2026-12-05");
+    coverage.days.VISIT = bot;
+    coverage.days.OOS = bot;
+    coverage.kinds.VISIT = { ...coverage.kinds.VISIT!, to: "2026-12-05" };
+    coverage.kinds.OOS = { ...coverage.kinds.OOS!, to: "2026-12-05" };
+    const gaps = findGaps(coverage, "2026-12-07").filter((g) => g.kind === "ROUTE");
+    expect(short(gaps)).toEqual(["ROUTE month 2026-12-01..2026-12-05"]);
+    expect(gaps[0]!.blocks).toEqual(expect.arrayContaining(["visits", "attention"]));
+    expect(gaps[0]!.against).toEqual(expect.arrayContaining(["SU_VISIT_TIME", "VISIT", "OOS"]));
+    const text = gapText(gaps[0]!, "2026-12-07");
+    expect(text.title).toBe("Анализ маршрута: нет за декабрь");
+    expect(text.detail).toContain(
+      "Отчёт с временем визитов сам визиты не считает: план и факт берутся из «Анализа маршрута».",
+    );
+    expect(text.fix).toBe("«Анализ маршрута» за декабрь целиком.");
+    // Nothing is said of the detail, and the times have nothing missing.
+    expect(findGaps(coverage, "2026-12-07").filter((g) => g.kind.startsWith("SU_"))).toEqual([]);
+    // The times alone, with nothing else of Smart Up and no bot data: still the route analysis.
+    const alone = coverageOf({ SU_VISIT_TIME: dayRows(NOV.from, NOV.to, 3000, [7]) });
+    const lonely = findGaps(alone, TODAY);
+    expect(short(lonely)).toEqual(["ROUTE month 2026-11-02..2026-11-30"]);
+    expect(lonely[0]!.against).toEqual(["SU_VISIT_TIME"]);
+    expect(lonely[0]!.blocks).toEqual(["visits", "attention"]);
+  });
+
+  it("with the visit detail in use, the times fill its days and are asked for nowhere", () => {
+    // The detail ends on the 6th; the route analysis covers the month; the times reach the 20th.
+    const coverage = matched();
+    coverage.days.SU_VISIT = field("2026-11-21");
+    coverage.kinds.SU_VISIT = { ...coverage.kinds.SU_VISIT!, to: "2026-11-21" };
+    coverage.days.SU_VISIT_TIME = dayRows(NOV.from, "2026-11-13", 3000, [7]);
+    coverage.kinds.SU_VISIT_TIME = {
+      rows: 30000,
+      from: NOV.from,
+      to: "2026-11-13",
+      loadedDay: null,
+      exportDay: null,
+    };
+    const gaps = findGaps(coverage, TODAY);
+    // The detail is the later of the two: its own tail, where the route stands in alone.
+    expect(short(gaps)).toEqual(["SU_VISIT tail via route 2026-11-23..2026-11-30"]);
+    expect(gapText(gaps[0]!, TODAY).fix).toBe(
+      "Визиты Smart Up (время визитов) — за 23–30 ноября. Подойдёт и «Визиты Smart Up (детализация)» за те же дни: в ней есть и визиты, и их время.",
+    );
+    // The times reach further than the detail: they are the report in use from then on.
+    coverage.days.SU_VISIT_TIME = dayRows(NOV.from, "2026-11-28", 3000, [7]);
+    coverage.kinds.SU_VISIT_TIME = { ...coverage.kinds.SU_VISIT_TIME, to: "2026-11-28" };
+    expect(short(findGaps(coverage, TODAY))).toEqual([
+      "SU_VISIT_TIME tail via route 2026-11-30..2026-11-30",
     ]);
   });
 

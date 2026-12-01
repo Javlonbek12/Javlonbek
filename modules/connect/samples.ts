@@ -7,9 +7,10 @@ import { detectFormat, SAMPLE_MARK, type Cell, type RouteCode } from "./parse";
 // «Все данные с образцами»: one workbook with a sheet per export the upload page accepts, each
 // looking like the real export — the same rows above the header, the same header, a few rows of
 // data — so that people see which export is which. The layouts are those of the exports of
-// 23–24.11.2026; Smart Up's visit detail and totals were not among them and are laid out as in the
-// tests' fixtures. Where an export has had two layouts the newest is shown: the bot's Russian
-// exports, not its English ones, and the orders export without «Тип заказа».
+// 23–24.11.2026 (the visit times: of 1.12.2026); Smart Up's visit detail and totals were not
+// among them and are laid out as in the tests' fixtures. Where an export has had two layouts the
+// newest is shown: the bot's Russian exports, not its English ones, and the orders export without
+// «Тип заказа».
 //
 // Every row here is made up: stores 90000x, TSM_TST_* / DR_TST_* zones, «Тест …» people, round
 // sums. The rows tell one story across the sheets (the same three stores in the week of
@@ -824,6 +825,42 @@ const saleRows = SALES.map(([store, tsm, day, sku, blocks], index): Cell[] => [
 ]);
 const soldBlocks = SALES.reduce((sum, sale) => sum + sale[4], 0);
 
+// Smart Up's «Конструктор отчётов» with the visits' start and end: the visits the route sample
+// shows as made, each with its times; the last column is the sale of the visit, the one before
+// it a custom field of the client. Under the rows — the report's «ИТОГО».
+const VISIT_TIME_HEADERS = [
+  "Организация",
+  "Рабочая зона",
+  "Штат",
+  "ИД клиента",
+  "Клиент",
+  "Визит (ИД)",
+  "Дата визита",
+  "Начало визита",
+  "Конец визита",
+  "ХЮ:Тип оборудования 1 |Backwall / POG",
+  "Реализовано",
+];
+const VISIT_TIMES: [string, Store, number, string, string, string, number | null][] = [
+  ["TSM_TST_1", 0, 620001, "02.11.2026", "10:00:12", "10:20:40", null],
+  ["TSM_TST_1", 1, 620002, "07.11.2026", "11:20:05", "11:45:30", null],
+  ["DR_TST_1", 0, 620003, "02.11.2026", "12:05:10", "12:11:45", 3 * BLOCK_PRICE],
+  ["DR_TST_1", 2, 620004, "03.11.2026", "15:30:20", "15:36:02", null],
+];
+const visitTimeRows = VISIT_TIMES.map(([staff, store, id, day, start, end, sold]): Cell[] => [
+  ORGANIZATION,
+  staff,
+  staff,
+  STORES[store].code,
+  STORES[store].name,
+  id,
+  day,
+  `${day} ${start}`,
+  `${day} ${end}`,
+  "Display M (6*9) POSI (TEST-0001)",
+  sold,
+]);
+
 // One sample per kind; the workbook has its sheets in this order.
 export const CONNECT_SAMPLES: ConnectSample[] = [
   {
@@ -1032,6 +1069,20 @@ export const CONNECT_SAMPLES: ConnectSample[] = [
     after: ROUTE_AFTER,
     // And a weekday («Пн»…«Вс») over each day of the month.
     required: ["Рабочая зона", "ИД клиента", "Итог за неделю"],
+  },
+  {
+    kind: "SU_VISIT_TIME",
+    sheet: "Конструктор отчётов",
+    before: [],
+    headers: [VISIT_TIME_HEADERS],
+    rows: visitTimeRows,
+    after: [
+      [
+        ...Array.from({ length: 10 }, () => "ИТОГО"),
+        VISIT_TIMES.reduce((sum, visit) => sum + (visit[6] ?? 0), 0),
+      ],
+    ],
+    required: ["Штат", "ИД клиента", "Визит (ИД)", "Дата визита", "Начало визита"],
   },
   {
     kind: "CLIENT",

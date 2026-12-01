@@ -17,6 +17,7 @@ import {
   type RouteTotals,
   type RouteZone,
 } from "./routes";
+import { routeVisitsNote } from "./route-visits";
 import type { RoutesBlock } from "./routes-report";
 import { SHOWN } from "./shown";
 import { changeTone, classTone, deltaTone, idleTone, targetTone, zoneTone } from "./tone";
@@ -47,15 +48,8 @@ export function routeBlocks(page: Page, block: RoutesBlock | null | undefined) {
   const dataDate = block.dataDate
     ? t("connect.routes.dataDate", { date: formatDay(block.dataDate) })
     : null;
-  // The Smart Up visits of these days come from the route analysis.
-  const visitNote = block.visitDays.length
-    ? t("connect.routes.visitsFromRoutes", {
-        days:
-          block.visitDays.length === 1
-            ? formatDay(block.visitDays[0]!)
-            : formatRange(block.visitDays[0]!, block.visitDays.at(-1)!, a.to),
-      })
-    : null;
+  // The Smart Up visits of these days come from the route analysis: with their times or not.
+  const visitNote = routeVisitsNote(block.visitSource, a.to);
   const dr = block.zone ? block.zone.kind === "DR" : block.staff !== "TSM" && a.totals.DR.zones > 0;
   const missed = missedTable(a.missed, level !== "executor");
   const noOrder = noOrderTable(a.noOrder, level !== "executor");

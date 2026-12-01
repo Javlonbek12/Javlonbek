@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { formatDay } from "@/lib/dates";
 import { t } from "@/lib/i18n";
-import { formatMoney, formatNumber } from "@/modules/connect/report";
+import { formatMoney, formatNumber, inTimeNote } from "@/modules/connect/report";
 import type { SalesSummary } from "@/modules/connect/sales";
 import { SHOWN } from "@/modules/connect/shown";
 import { deliveryColor } from "@/modules/connect/tone";
@@ -102,11 +102,10 @@ export function VisitsSection({
           {
             key: "inTime",
             label: t("connect.visits.inTime"),
-            // Visits read from the route analysis have no time to check against.
+            // Visits without times (read from the route analysis, no row in the visit-time
+            // report) have nothing to check against: the note says what the share is of.
             value: v.timed || !v.withConnect ? pct(v.inTimeRate) : "—",
-            note: t(
-              v.timed || !v.withConnect ? "connect.visits.inTimeNote" : "connect.routes.noTimes",
-            ),
+            note: inTimeNote(v),
           },
           {
             key: "other",

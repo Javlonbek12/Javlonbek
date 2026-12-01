@@ -42,6 +42,7 @@ export const ko: PartialDictionary & {
       PAYMENT: "ISM 지급 요청",
       VISIT: "Market Visit(방문 설문)",
       SU_VISIT: "Smart Up 방문(상세)",
+      SU_VISIT_TIME: "Smart Up 방문(방문 시간)",
       SU_PERSON: "Smart Up 직원(TSM별 합계)",
       ROUTE: "Smart Up 경로 분석(TSM·DR 일별 방문)",
       CLIENT: "Smart Up 고객(매장 기준 정보)",
@@ -58,7 +59,9 @@ export const ko: PartialDictionary & {
       fileOne: "Connect 샘플",
       what: {
         SU_VISIT:
-          "TSM의 계획 방문과 실제 방문 전체: 매장, 계획일, 방문 날짜와 시간. 계획, 방문, 계획 외 방문을 여기서 계산합니다.",
+          "TSM의 계획 방문과 실제 방문 전체: 매장, 계획일, 방문 날짜와 시간. 계획, 방문, 계획 외 방문을 여기서 계산합니다. 루트 분석과 방문 시간 보고서를 올린 경우에는 필요하지 않습니다.",
+        SU_VISIT_TIME:
+          "실제로 이루어진 모든 방문의 시작과 종료 시간 — TSM과 영업사원 모두. 루트 분석과 함께 사용합니다: 방문의 계획과 실적은 루트에서, 방문 시간은 이 보고서에서 가져오며 «방문 중» 여부를 이 시간으로 확인합니다.",
         SU_PERSON:
           "Smart Up 직원별 합계. TSM의 이름과 구역만 사용하며, 수치는 방문 상세에서 계산합니다.",
         VISIT:
@@ -78,6 +81,7 @@ export const ko: PartialDictionary & {
       },
       source: {
         SU_VISIT: "Smart Up — 방문 보고서, 상세(한 행이 한 방문).",
+        SU_VISIT_TIME: "Smart Up — «Конструктор отчётов»: 시작과 종료 시간이 있는 방문.",
         SU_PERSON: "Smart Up — 방문 보고서, 직원별 합계.",
         VISIT: "Connect 봇 — «Market Visit» 내보내기.",
         OOS: "Connect 봇 — «OOS check» 내보내기.",
@@ -132,11 +136,17 @@ export const ko: PartialDictionary & {
       loadedAt: "{date} 업로드",
       link: "데이터 업로드",
       title: "Connect 및 Smart Up 데이터 업로드",
-      hint: "Excel 파일을 하나 이상 선택하세요. 모든 시트가 담긴 통합 파일도, 개별 내보내기 파일도 됩니다. 시트는 열로 인식하며 시트 이름은 상관없습니다. 같은 ID의 Connect 봇 행은 갱신되고 새 행은 추가됩니다. Smart Up 상세는 해당 날짜의 방문을, 직원 파일은 조직 계층 전체를, 판매 보고서는 해당 날짜의 판매를 대체합니다.",
+      hint: "Excel 파일을 하나 이상 선택하세요. 모든 시트가 담긴 통합 파일도, 개별 내보내기 파일도 됩니다. 시트는 열로 인식하며 시트 이름은 상관없습니다. 같은 ID의 Connect 봇 행은 갱신되고 새 행은 추가됩니다. Smart Up 상세와 방문 시간 보고서는 해당 날짜의 방문을, 직원 파일은 조직 계층 전체를, 판매 보고서는 해당 날짜의 판매를 대체합니다. 인식하지 못한 파일이 있어도 나머지 파일은 올라가며, 그 파일은 결과에 표시됩니다.",
       files: "Excel 파일",
       submit: "업로드",
       back: "분석으로 돌아가기",
       done: "업로드했습니다.",
+      donePartly: "업로드했습니다. 올리지 못한 파일: {count}개 — 아래에 표시됩니다.",
+      notLoaded: "{file} — 올리지 못함: {why}.",
+      problems: {
+        unknown: "열로 인식된 시트가 없습니다",
+        sample: "가상의 행만 있는 샘플 파일입니다",
+      },
       result: "{file} — {kind}: 신규 {created}, 갱신 {updated}",
       resultSmartUp: "{file} — {kind}: {created}행",
       replaced: "{range} 데이터 대체됨",
@@ -222,6 +232,8 @@ export const ko: PartialDictionary & {
       both: "MV와 OOS",
       inTime: "방문 중 작성",
       inTimeNote: "Connect 기록이 있는 방문 중",
+      inTimePartNote:
+        "방문 시간을 아는 방문 {timed}건 중 (Connect 기록이 있는 방문은 모두 {connected}건)",
       otherEmployee: "다른 직원",
       closed: "매장 휴무",
       mvWithoutVisit: "Smart Up 방문 없는 Market Visit",
@@ -444,7 +456,15 @@ export const ko: PartialDictionary & {
       staffLabel: "루트 구분",
       staff: { all: "전체", TSM: "TSM", DR: "DR" },
       visitsFromRoutes:
-        "{days}의 Smart Up 방문 상세가 없습니다. «방문(Smart Up) 및 Connect Bot» 섹션의 TSM 방문은 루트 분석에서 가져왔습니다. 루트 분석에는 방문 시간이 없어 «방문 중» 여부는 확인하지 않습니다.",
+        "{days}의 Smart Up 방문 상세가 없습니다. «방문(Smart Up) 및 Connect Bot» 섹션의 TSM 방문은 루트 분석에서 가져왔습니다. 루트 분석에는 방문 시간이 없고 이 날짜의 방문 시간 보고서도 올라와 있지 않아 «방문 중» 여부는 확인하지 않습니다.",
+      visitsFromRoutesOnly:
+        "{days}의 Smart Up 방문 상세가 없습니다. «방문(Smart Up) 및 Connect Bot» 섹션의 TSM 방문은 루트 분석에서 가져왔습니다.",
+      visitsTimed:
+        "«방문(Smart Up) 및 Connect Bot» 섹션의 {days} TSM 방문은 루트 분석에서, 방문 시간은 방문 시간 보고서에서 가져왔습니다. 실제 방문 {made}건 중 {timed}건의 시간을 찾았고, 나머지 {rest}건은 «방문 중» 여부를 확인하지 않습니다.",
+      visitsTimedAll:
+        "«방문(Smart Up) 및 Connect Bot» 섹션의 {days} TSM 방문은 루트 분석에서, 방문 시간은 방문 시간 보고서에서 가져왔습니다. 실제 방문 {made}건 모두의 시간을 찾았습니다.",
+      visitsNoTimeDays: "{days}의 방문 시간 보고서는 없습니다.",
+      visitsNoTimeSpan: "{days}({count}일)",
       noTimes: "방문 시간 없음 — 확인하지 않음",
       none: "해당 기간에 이 그룹의 루트가 없습니다.",
       pp: "%p",

@@ -7,7 +7,7 @@ import type { IsmBlock, paymentIssues } from "./analytics";
 import type { ManagerTree, TreeNode } from "./hierarchy";
 import { localizeData } from "./localize";
 import { titleKey } from "./parse";
-import { formatMoney, formatNumber, type ConnectReport } from "./report";
+import { formatMoney, formatNumber, inTimeNote, type ConnectReport } from "./report";
 import type { ConnectRules } from "./rules";
 import type { SalesSummary } from "./sales";
 import { SHOWN } from "./shown";
@@ -462,7 +462,8 @@ export function visitsBlock(page: Page, v: VisitSections["visits"], extra?: () =
     },
   ]);
   page.sub(t("connect.visits.ofVisited"));
-  // Visits read from the route analysis have no time to check against.
+  // Visits without times (read from the route analysis, no row in the visit-time report) have
+  // nothing to check against: the note says what the share is of.
   const timed = v.timed > 0 || !v.withConnect;
   page.stats([
     {
@@ -482,7 +483,7 @@ export function visitsBlock(page: Page, v: VisitSections["visits"], extra?: () =
       label: t("connect.visits.inTime"),
       value: timed ? v.inTimeRate : null,
       format: "percent",
-      note: t(timed ? "connect.visits.inTimeNote" : "connect.routes.noTimes"),
+      note: inTimeNote(v),
     },
     {
       label: t("connect.visits.otherEmployee"),
