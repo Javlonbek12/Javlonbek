@@ -127,7 +127,8 @@ describe("Employee info", () => {
         "Активный",
       ])?.record,
     ).toMatchObject({
-      id: "900001",
+      // The ИД is the user's, who may hold another position too: the title makes it the position.
+      id: "900001|BDM 99",
       title: "BDM 99",
       user: "Тест Руководитель",
       zones: ["TSM_TST_1", "TSM_TST_2"],
@@ -135,6 +136,10 @@ describe("Employee info", () => {
       manager: "BUM TEST",
       created: "2026-08-04T14:26",
     });
+    expect(
+      parseRow("SU_POSITION", headers, [900001, "BUM TEST", "Тест Руководитель", null, null, null])
+        ?.record,
+    ).toMatchObject({ id: "900001|BUM TEST", title: "BUM TEST" });
     // A row without a title is not a position.
     expect(parseRow("SU_POSITION", headers, [1, null, "Тест", null, null, null, null, null])).toBe(
       null,

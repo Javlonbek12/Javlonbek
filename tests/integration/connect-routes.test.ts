@@ -579,6 +579,10 @@ describe("Connect: routes and discipline", () => {
           sale(900004, "10.11.2026", "DR_TST_1", "Другие", 10000),
           // An operator with no route sold to the other rep's store.
           sale(900005, "11.11.2026", "Operator 9 (Тест)", "TSM_TST_2", 20000),
+          // A test store's sale is in no number.
+          sale(900099, "11.11.2026", "Operator 9 (Тест)", "TSM_TST_2", 50000).map((cell, i) =>
+            i === 1 ? " Trade_test " : cell,
+          ),
         ]),
       },
     ]);
