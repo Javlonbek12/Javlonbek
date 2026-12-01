@@ -313,7 +313,9 @@ describe("Connect analytics: the employee hierarchy and the sales cross-check", 
     // Sales and positions don't move the data date.
     expect(await connectDataDate()).toBe("2026-11-03");
     expect(
-      (await connectLoaded()).filter((l) => ["SU_POSITION", "SALE"].includes(l.kind)),
+      (await connectLoaded("Asia/Tashkent")).rows.filter((l) =>
+        ["SU_POSITION", "SALE"].includes(l.kind),
+      ),
     ).toMatchObject(
       expect.arrayContaining([
         { kind: "SU_POSITION", count: 4, from: null, to: null, at: expect.any(Date) },
@@ -454,7 +456,9 @@ describe("Connect analytics: the employee hierarchy and the sales cross-check", 
     let report = await managers();
     expect(report.salesDate).toBe("2026-11-05");
     expect(report.manager!.sections.oos.sales).toMatchObject(CHECK_TO_5_NOV);
-    expect((await connectLoaded()).find((l) => l.kind === "SALE")).toMatchObject({
+    expect(
+      (await connectLoaded("Asia/Tashkent")).rows.find((l) => l.kind === "SALE"),
+    ).toMatchObject({
       count: 3,
       from: "2026-11-02",
       to: "2026-11-05",
@@ -485,7 +489,9 @@ describe("Connect analytics: the employee hierarchy and the sales cross-check", 
       "900001|2026-11-03",
       "900005|2026-11-06",
     ]);
-    expect((await connectLoaded()).find((l) => l.kind === "SALE")).toMatchObject({ count: 3 });
+    expect(
+      (await connectLoaded("Asia/Tashkent")).rows.find((l) => l.kind === "SALE"),
+    ).toMatchObject({ count: 3 });
     // Old and new rows are read together.
     report = await managers();
     expect(report.manager!.sections.oos.sales).toMatchObject(CHECK_TO_6_NOV);

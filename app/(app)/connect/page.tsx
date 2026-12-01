@@ -1,6 +1,7 @@
 import { SlidersHorizontal, Upload, UserCheck } from "lucide-react";
 import Link from "next/link";
 
+import { DateNotice } from "@/components/connect/date-notice";
 import { ConnectDownloads } from "@/components/connect/download-menu";
 import { ExecView } from "@/components/connect/exec-view";
 import { ExecutorsOverview, ExecutorView } from "@/components/connect/executor-view";
@@ -15,6 +16,7 @@ import { PeriodPicker } from "@/components/ui/period-picker";
 import { Segmented } from "@/components/ui/segmented";
 import { todayInTimezone } from "@/lib/dates";
 import { dateFormat, t } from "@/lib/i18n";
+import { findGaps, periodGaps } from "@/modules/connect/date-gaps";
 import {
   buildConnectReport,
   connectHref,
@@ -31,6 +33,7 @@ import {
   canLeadConnect,
   canSetConnectRules,
   connectAppUsers,
+  connectCoverage,
   connectTotal,
   lastImports,
 } from "@/modules/connect/service";
@@ -82,7 +85,7 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
   // The owner and managers see the TSMs of their team and under their positions; an employee
   // their own codes and those under their positions.
   const scope = canLead ? leadScope(user, links, access.positions) : own ? new Set(own) : null;
-  const [report, imports, appUsers, total] = await Promise.all([
+  const [report, imports, appUsers, total, coverage] = await Promise.all([
     buildConnectReport(query, today, scope, {
       hierarchy: access.positions.hierarchy,
       own: own !== null,
@@ -90,8 +93,12 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
     lastImports(1),
     canLead ? connectAppUsers() : Promise.resolve([]),
     connectTotal(),
+    connectCoverage(timezone),
   ]);
   const q = report.query;
+  // The days of the period one kind of data has and another it is counted with has not: the
+  // blocks named in the notice are incomplete for them.
+  const dateGaps = periodGaps(findGaps(coverage, today), report.period, today, q.view);
   const views = canLead ? VIEWS : (["executor"] as const);
   const lastImport = imports[0];
   const uploaded =
@@ -261,6 +268,8 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
             {/* A new list for every level, period and person: the blocks differ. */}
             <SectionNav key={connectHref("/connect", q)} />
           </div>
+
+          <DateNotice gaps={dateGaps} today={today} canUpload={canLead} />
 
           {own !== null && own.length === 0 ? (
             <Card>

@@ -10,6 +10,7 @@ import {
   importConnectFiles,
   linkConnectPerson,
   linkConnectPosition,
+  saveConnectHowTo,
   saveConnectRules,
 } from "@/modules/connect/service";
 import { requireUser } from "@/modules/core/auth/current-user";
@@ -107,6 +108,23 @@ export async function clearConnectAction() {
     target = `/connect/import?error=${error.code}`;
   }
   revalidatePath("/connect", "layout");
+  redirect(target);
+}
+
+// «Как выгрузить»: the owner writes their own steps for a kind of data on the upload page (an
+// empty text takes them away). Back to that kind's block.
+export async function saveConnectHowToAction(form: FormData) {
+  const actor = await requireUser();
+  const kind = String(form.get("kind") ?? "");
+  let target: string;
+  try {
+    const text = await saveConnectHowTo(actor, kind, String(form.get("text") ?? ""));
+    target = `/connect/import?howto=${text ? "saved" : "removed"}#kind-${encodeURIComponent(kind)}`;
+  } catch (error) {
+    if (!(error instanceof ConnectError)) throw error;
+    target = `/connect/import?error=${error.code}`;
+  }
+  revalidatePath("/connect/import");
   redirect(target);
 }
 

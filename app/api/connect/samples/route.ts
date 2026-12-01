@@ -1,3 +1,4 @@
+import { attachmentDisposition } from "@/lib/content-disposition";
 import type { ConnectKind } from "@/lib/generated/prisma/enums";
 import { t } from "@/lib/i18n";
 import { withExportLocale } from "@/lib/i18n/server";
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     return new Response(new Uint8Array(body), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${name}.xlsx`)}`,
+        "Content-Disposition": attachmentDisposition(`${name}.xlsx`),
         "Cache-Control": "private, no-store",
       },
     });

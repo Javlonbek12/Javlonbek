@@ -3251,10 +3251,7 @@ export const en: Dictionary = {
     },
     source: { label: "Data source", bot: "Connect bot", smartup: "Smart Up" },
     samples: {
-      title: "Sample data",
-      hint: "Not sure which export to upload? Download the samples file: it has a “What to upload” sheet and a sheet for every kind of data — with the same columns as the real export and a few made-up rows. Compare it with your file. The samples file itself need not be uploaded: the app does not take rows marked [ОБРАЗЕЦ].",
       all: "Download all samples (Excel)",
-      one: "Sample",
       sourceLabel: "From:",
       effectLabel: "On upload:",
       rowsLeft: "sample rows not loaded: {count}",
@@ -3290,7 +3287,7 @@ export const en: Dictionary = {
         PAYMENT: "Connect bot — the export of ISM payment requests.",
         AUDIT: "Connect bot — the export of questionnaires with the “BDM Audit” template.",
         ISM_CHECK: "Connect bot — the export of ISM checklists.",
-        ROUTE: "Smart Up — “Route analysis” for the current month.",
+        ROUTE: "Smart Up — “Route analysis”, a report for one month.",
         CLIENT: "Smart Up — the list of clients (all stores).",
         SU_POSITION: "Smart Up — “Employee info” (positions).",
         SALE: "Smart Up — the “Sales report builder”.",
@@ -3301,12 +3298,23 @@ export const en: Dictionary = {
         month: "replaces the routes of its month.",
         all: "replaces all the data of this kind.",
       },
+      period: {
+        days: "From the last loaded day to yesterday.",
+        records:
+          "From the last loaded day to yesterday; everything, if there is no period to choose.",
+        changing:
+          "Up to yesterday, starting {days} days before the last loaded day: statuses and decisions still change.",
+        month:
+          "The current month from its first day to yesterday; last month as a whole once more, if it was not loaded to its end.",
+        whole: "There is no period to choose — all the rows. Update once a month.",
+      },
       guide: {
         sheet: "What to upload",
         data: "Data",
         what: "What it is",
         source: "Where to export it from",
         effect: "What an upload does",
+        period: "Which period to take",
         sample: "Sample sheet",
         required: "The file will not load without these columns",
         note1:
@@ -3315,13 +3323,13 @@ export const en: Dictionary = {
           "Upload the exports as Smart Up or the Connect bot gives them: sheets and columns need no renaming, a sheet is recognised by its columns. Extra columns do no harm.",
         note3:
           "You can choose several files at once or one workbook with several sheets. One file — up to 50 MB.",
+        note4:
+          "The exact dates for today are on the “Data upload” page, in the “Which period to take” line of every kind of data.",
       },
     },
     import: {
       resultPositions: "{file} — Hierarchy: {count} (replaced)",
       resultSales: "{file} — Sales: {count} for {range} (replaced)",
-      loaded: "Loaded now",
-      loadedNone: "Nothing is loaded yet.",
       loadedRows: "rows: {count}",
       loadedPositions: "positions: {count}",
       loadedRange: "for {range}",
@@ -4194,6 +4202,168 @@ export const en: Dictionary = {
       checks: "check|checks",
       orders: "order|orders",
       copies: "copy|copies",
+    },
+  },
+  // Connect analytics → “Data upload”: what to upload and for which days, the sample files, the
+  // owner's own steps and the dates that do not match (also the notice on the analytics page).
+  // Interface only: none of it goes into the downloads, so it has no Korean.
+  connectData: {
+    words: { days: "day|days" },
+    ago: { today: "today", days: "{count} ago" },
+    status: {
+      fresh: "up to date",
+      due: "time to update",
+      none: "not loaded",
+      mismatch: "dates do not match",
+    },
+    list: {
+      title: "What to upload",
+      hint: "Every kind of data in order: what the file is, where to export it from, which days to take now and what is loaded already. Two links help to recognise a file: “Last uploaded file” — the real export uploaded last time, and “Sample with columns” — the same columns with made-up rows.",
+      group: { smartup: "From Smart Up", bot: "From the Connect bot" },
+      groupHint: {
+        smartup: "The reports are exported by someone with access to Smart Up.",
+        bot: "Excel exports of the Connect bot.",
+      },
+      howto: "How to export:",
+      period: "Which period to take",
+      loaded: "Loaded now:",
+      nothing: "nothing",
+      by: "uploaded by {name}",
+      routeMonth: "{month} — up to {day}",
+      exportDay: "export of {day}",
+      unused:
+        "These data are not in the analytics numbers yet — they are kept for blocks to come, so they do not affect the date check.",
+      mismatch: "Dates do not match: {what}",
+    },
+    file: {
+      last: "Last uploaded file",
+      lastMeta: "{size} · {date}",
+      lastBy: "{size} · {date} · uploaded by {name}",
+      lastAria: "Download the last uploaded file: {kind}",
+      none: "The last uploaded file will appear here after the first upload.",
+      sample: "Sample with columns",
+      sampleAria: "Download the sample with columns: {kind}",
+      kb: "{count} KB",
+      mb: "{count} MB",
+    },
+    howto: {
+      add: "Add your own steps",
+      edit: "Change the steps",
+      label: "How to export this file — in your own words",
+      hint: "For example: which menu to open, which filters to set, which button to press. Up to {max} characters. Everyone who uploads data sees these steps.",
+      save: "Save the steps",
+      saved: "The steps are saved.",
+      removed: "The steps are removed.",
+      empty: "no steps of your own are written yet.",
+    },
+    advice: {
+      take: {
+        range: "Take from {from} to {to}.",
+        day: "Take {day}.",
+        again:
+          "The last loaded day ({day}) is taken again: the previous export may have been made before that day ended.",
+        linedUp: "The rest of the loaded data starts on {from} — this way the dates will match.",
+        firstTime: "Last month and this one are enough to start with.",
+        lookback:
+          "The period has {days} days to spare: statuses and decisions keep changing for weeks, and the rows loaded before will get the new ones.",
+        byId: "If the export has no period to choose — export everything: rows with the same ID are updated, new ones are added.",
+      },
+      fresh: {
+        range:
+          "Nothing to export now: loaded up to {through}. Next time take from {from} to yesterday.",
+        rare: "Nothing to export now: the last export was made on {through}. Next time take from {from} to yesterday.",
+      },
+      months: {
+        take: "Take {list}.",
+        whole: "{month} as a whole — from {from} to {to}",
+        soFar: "{month} from the first day to yesterday — from {from} to {to}",
+        again:
+          "{month} as a whole once more — from {from} to {to} (it is loaded only up to {loaded} now)",
+        each: "Each month as a file of its own.",
+        fresh:
+          "Nothing to export now: {month} is loaded up to {through}. Next time take the current month from its first day to yesterday.",
+      },
+      whole: {
+        take: "There is no period to choose — export all the rows.",
+        old: "Loaded on {day} ({age}) — more than {max} days. There is no period to choose: export all the rows again.",
+        fresh:
+          "Nothing to export now: loaded on {day} ({age}). There is no period to choose; update it once a month and when people or stores change.",
+        person:
+          "This is the totals sheet of the same visits report as the detail: upload them as one workbook.",
+      },
+    },
+    dates: {
+      title: "Do the dates match",
+      ok: "All the data match by date — up to {day}.",
+      behind:
+        "The data do not reach yesterday ({target}): update the exports by the “What to upload” list below.",
+      empty: "No data yet. Below — which files are needed and for which days to take them.",
+      found: "The dates do not match",
+      foundHint:
+        "Some data have days that other data counted together with them lack. The numbers of those days are incomplete until what is named below is uploaded.",
+      notes: "For information",
+      blocks: "Incomplete blocks of the analytics:",
+      fix: "What to upload:",
+      older: "Old periods — before last month: {count}",
+      afterUpload:
+        "The dates of this file do not match the rest of the data — see “Do the dates match” below.",
+    },
+    gaps: {
+      missing: "{kind}: nothing for {range}",
+      tail: "Loaded up to {loaded}. Already there up to {to}: {against}.",
+      head: "Loaded from {loaded}. Already there from {from}: {against}.",
+      viaRoute:
+        "For now the visits of these days are taken from the “Route analysis”: it has no visit time, so “during the visit” is not checked.",
+      none: {
+        title: "{kind}: not loaded",
+        detail: "None of these data at all. Already there for {range}: {against}.",
+      },
+      hole: {
+        title: "{kind}: a gap, {range}",
+        detail:
+          "There are data before and after these days, none for the days themselves. Already there for them: {against}.",
+      },
+      month: {
+        title: "Route analysis: nothing for {month}",
+        detail: "No routes for this month. Already there for it: {against}.",
+      },
+      monthPartial: {
+        title: "Route analysis: {month} is loaded only up to {loaded}",
+        detail:
+          "The month is over, and the export was made before its end: it has no days after {loaded}.",
+      },
+      export: {
+        title: "{kind}: the last export was made on {loaded}",
+        detail:
+          "The rest of the data is loaded up to {to}: the requests and decisions made after {loaded} are not here.",
+      },
+      table: {
+        SU_POSITION:
+          "Without this file there is no hierarchy: who reports to whom, and which zone is a sales rep's and which a TSM's.",
+        CLIENT: "Without this base the stores in the lists have no grade and no equipment.",
+      },
+      tableOld: {
+        title: "{kind}: loaded {age}",
+        detail: "That is more than {max} days. People and stores change — update it once a month.",
+      },
+      legacy: {
+        title: "The sales of {range} were loaded before the update",
+        detail: "They have no sales rep and no amount, so they are not in “Sales by zone”.",
+      },
+      fix: {
+        days: "{kind} — for {range}.",
+        records: "{kind} — an export that has {range}.",
+        month: "“Route analysis” for {month} as a whole.",
+        monthSoFar: "“Route analysis” for {month} — from its first day to {to}.",
+        export: "{kind} — a fresh export.",
+        whole: "{kind} — all the rows, there is no period to choose.",
+      },
+    },
+    notice: {
+      title: "Not all the data of this period match by date",
+      item: "{what}. Incomplete blocks: {blocks}.",
+      link: "What to upload — on the “Data upload” page",
+      ask: "Whoever uploads the exports can add the missing data.",
     },
   },
   sop: {

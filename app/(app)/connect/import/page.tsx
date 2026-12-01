@@ -1,51 +1,54 @@
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ConnectUploadForm } from "@/components/connect/upload-form";
+import { DatesCard, UploadGuide } from "@/components/connect/upload-guide";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { PageHeader } from "@/components/ui/page-header";
+import { todayInTimezone } from "@/lib/dates";
 import type { ConnectKind } from "@/lib/generated/prisma/enums";
 import { dateFormat, t } from "@/lib/i18n";
-import { SAMPLE_EFFECT as EFFECT } from "@/modules/connect/sample-guide";
-import { canLeadConnect, connectLoaded, lastImports } from "@/modules/connect/service";
+import { UPLOAD_KINDS } from "@/modules/connect/coverage";
+import { findGaps, matchedThrough } from "@/modules/connect/date-gaps";
+import {
+  canLeadConnect,
+  canSetConnectRules,
+  connectHowTo,
+  connectLoaded,
+  connectUploaders,
+  HOWTO_MAX,
+  lastImports,
+} from "@/modules/connect/service";
+import { connectSources } from "@/modules/connect/sources";
+import { uploadAdvice } from "@/modules/connect/upload-advice";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { getSettings } from "@/modules/core/settings/service";
 import { formatRange, plural } from "@/modules/reports/format";
-import { todayInTimezone } from "@/lib/dates";
 
-import { clearConnectAction, importConnectFileAction } from "../actions";
+import { clearConnectAction, importConnectFileAction, saveConnectHowToAction } from "../actions";
 
 const ERRORS = ["forbidden", "empty", "unknown", "tooBig", "sample"] as const;
-const KINDS = [
-  "SU_VISIT",
-  "SU_PERSON",
-  "VISIT",
-  "OOS",
-  "ORDER",
-  "PAYMENT",
-  "AUDIT",
-  "ISM_CHECK",
-  "ROUTE",
-  "CLIENT",
-  "SU_POSITION",
-  "SALE",
-] as const satisfies ConnectKind[];
 
-// Upload the Connect bot's and Smart Up's Excel exports (and the CRM's employee info and sales);
-// what is loaded now, recent uploads and (for the owner) a full reset.
+// Upload the Connect bot's and Smart Up's Excel exports (and the CRM's employee info and sales):
+// whether the dates of what is loaded match, the upload form, what to upload — every kind of
+// data with the period to take now and its sample files — recent uploads and (for the owner) a
+// full reset.
 export default async function ConnectImportPage({ searchParams }: PageProps<"/connect/import">) {
   const user = await requireUser();
   if (!canLeadConnect(user)) redirect("/connect");
   const params = await searchParams;
   const error = ERRORS.find((e) => e === params.error);
   const done = typeof params.done === "string" ? params.done.split("\n").filter(Boolean) : [];
-  const [imports, loaded, { timezone }] = await Promise.all([
+  const { timezone } = await getSettings(user.id);
+  const [imports, { rows: loaded, coverage }, sources, uploaders, steps] = await Promise.all([
     lastImports(),
-    connectLoaded(),
-    getSettings(user.id),
+    connectLoaded(timezone),
+    connectSources(),
+    connectUploaders(),
+    connectHowTo(),
   ]);
   // The rows as the files have them: sales are stored a store's day per row but counted in the
   // report's lines, so the total is the sum of what is listed, not the rows of the table.
@@ -53,10 +56,21 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
   // Times in the viewer's time zone, not the server's.
   const when = dateFormat({ dateStyle: "medium", timeStyle: "short", timeZone: timezone });
   const today = todayInTimezone(timezone);
+  // Which period of each kind to export now, and the dates that do not match — from what is
+  // loaded at this moment, so right after an upload both show its effect.
+  const advice = uploadAdvice(coverage, today);
+  const gaps = findGaps(coverage, today);
+  // The kinds a finding of this or last month is about: a file just uploaded that is one of
+  // them is pointed at the card.
+  const mismatched = new Set(
+    gaps
+      .filter((g) => g.recent && g.type !== "tableOld" && g.type !== "legacy")
+      .flatMap((g) => [g.kind, ...g.against]),
+  );
   // The bot's own times are Tashkent time (UTC+5, no summer time).
   const stamp = (value: string) => when.format(new Date(`${value}:00+05:00`));
   const kindName = (kind: string) =>
-    KINDS.includes(kind as ConnectKind) ? t(`connect.kinds.${kind as ConnectKind}`) : kind;
+    UPLOAD_KINDS.includes(kind as ConnectKind) ? t(`connect.kinds.${kind as ConnectKind}`) : kind;
 
   return (
     <div className="flex max-w-3xl flex-col gap-5 [&>*]:min-w-0">
@@ -138,6 +152,14 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
                       {t("connect.import.older", { date: stamp(newer), count: kept })}
                     </span>
                   )}
+                  {mismatched.has(kind as ConnectKind) && (
+                    <a
+                      href="#dates"
+                      className="mt-0.5 block font-medium text-amber-700 underline underline-offset-2 dark:text-amber-300"
+                    >
+                      {t("connectData.dates.afterUpload")}
+                    </a>
+                  )}
                 </li>
               );
             })}
@@ -152,80 +174,37 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
           {t("connect.import.cleared")}
         </p>
       )}
+      {(params.howto === "saved" || params.howto === "removed") && (
+        <p role="status" className="rounded-md bg-emerald-500/10 p-3 text-sm">
+          {t(`connectData.howto.${params.howto}`)}
+        </p>
+      )}
+
+      <DatesCard
+        gaps={gaps}
+        matched={matchedThrough(coverage, today)}
+        today={today}
+        empty={total === 0}
+      />
 
       <Card className="gap-3">
         <CardDescription>{t("connect.import.hint")}</CardDescription>
         <ConnectUploadForm action={importConnectFileAction} />
       </Card>
 
-      <Card id="samples" className="scroll-mt-20 gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 flex-col gap-1">
-            <CardTitle>{t("connect.samples.title")}</CardTitle>
-            <CardDescription>{t("connect.samples.hint")}</CardDescription>
-          </div>
-          <Button asChild variant="outline" className="shrink-0">
-            <a href="/api/connect/samples" download>
-              <Download />
-              {t("connect.samples.all")}
-            </a>
-          </Button>
-        </div>
-        <ul className="flex flex-col divide-y text-sm">
-          {KINDS.map((kind) => (
-            <li key={kind} className="flex flex-col gap-1 py-2.5">
-              <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span className="font-medium">{t(`connect.kinds.${kind}`)}</span>
-                <a
-                  href={`/api/connect/samples?kind=${kind}`}
-                  download
-                  className="text-primary shrink-0 text-xs underline underline-offset-2"
-                  aria-label={`${t("connect.samples.one")}: ${t(`connect.kinds.${kind}`)}`}
-                >
-                  {t("connect.samples.one")}
-                </a>
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {t(`connect.samples.what.${kind}`)}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                <span className="text-foreground">{t("connect.samples.sourceLabel")}</span>{" "}
-                {t(`connect.samples.source.${kind}`)}{" "}
-                <span className="text-foreground">{t("connect.samples.effectLabel")}</span>{" "}
-                {t(`connect.samples.effect.${EFFECT[kind]}`)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card className="gap-3">
-        <CardTitle>{t("connect.import.loaded")}</CardTitle>
-        {loaded.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("connect.import.loadedNone")}</p>
-        ) : (
-          <ul className="flex flex-col divide-y text-sm">
-            {KINDS.flatMap((kind) => loaded.filter((l) => l.kind === kind)).map((l) => (
-              <li key={l.kind} className="flex flex-col gap-0.5 py-2">
-                <span>{kindName(l.kind)}</span>
-                <span className="text-muted-foreground text-xs">
-                  {[
-                    l.kind === "SU_POSITION"
-                      ? t("connect.import.loadedPositions", { count: l.count })
-                      : t("connect.import.loadedRows", { count: l.count }),
-                    l.from &&
-                      l.to &&
-                      t("connect.import.loadedRange", { range: formatRange(l.from, l.to, today) }),
-                    l.at && t("connect.import.loadedAt", { date: when.format(l.at) }),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <UploadGuide
+        advice={advice}
+        gaps={gaps}
+        loaded={new Map(loaded.map((l) => [l.kind, l]))}
+        coverage={coverage}
+        files={sources}
+        uploaders={uploaders}
+        steps={steps}
+        today={today}
+        when={(date) => when.format(date)}
+        saveSteps={canSetConnectRules(user) ? saveConnectHowToAction : undefined}
+        stepsMax={HOWTO_MAX}
+      />
 
       <Card className="gap-3">
         <CardTitle>{t("connect.import.history")}</CardTitle>
