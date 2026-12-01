@@ -18,7 +18,7 @@ import {
 import type { Gap } from "@/modules/connect/date-gaps";
 import { SAMPLE_EFFECT } from "@/modules/connect/sample-guide";
 import type { Advice } from "@/modules/connect/upload-advice";
-import { adviceText, dayText, gapText, monthText } from "@/modules/connect/upload-text";
+import { adviceText, dayText, gapText, isOptional, monthText } from "@/modules/connect/upload-text";
 import { formatRange } from "@/modules/reports/format";
 
 // The upload page's two blocks about what to upload: «Сходятся ли даты» (the days one kind of
@@ -137,11 +137,12 @@ export function DatesCard({
   );
 }
 
-export type KindStatus = Advice["status"] | "mismatch";
+export type KindStatus = Advice["status"] | "mismatch" | "optional";
 
-// A kind's status on the list: its dates do not match (a recent finding names it), else what
-// the advice says.
+// A kind's status on the list: not needed now (the other report about the visits is the one
+// in use), its dates do not match (a recent finding names it), else what the advice says.
 export function kindStatus(advice: Advice, gaps: Gap[]): KindStatus {
+  if (isOptional(advice)) return "optional";
   if (advice.status === "none") return "none";
   return gaps.some((g) => g.kind === advice.kind && g.recent && !isNote(g))
     ? "mismatch"
@@ -152,6 +153,7 @@ const STATUS_STYLE: Record<KindStatus, string> = {
   fresh: "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
   due: "border-transparent bg-secondary text-secondary-foreground",
   none: "border-border text-muted-foreground",
+  optional: "border-border text-muted-foreground",
   mismatch: "border-amber-500/60 bg-amber-400/20 text-amber-900 dark:text-amber-200",
 };
 

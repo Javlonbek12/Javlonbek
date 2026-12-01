@@ -9,6 +9,7 @@ import { periodRuleText } from "./upload-text";
 // see saveRows in service.ts): said next to every sample, so nobody is surprised by a replace.
 export const SAMPLE_EFFECT = {
   SU_VISIT: "days",
+  SU_VISIT_TIME: "days",
   SU_PERSON: "update",
   VISIT: "update",
   OOS: "update",

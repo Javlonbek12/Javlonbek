@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 
 import type { ConnectKind } from "@/lib/generated/prisma/enums";
 
+import { isTestStore } from "./analytics";
 import { openLightXlsx, type LightCell, type LightSheet } from "./light-xlsx";
 
 // Reads the Connect bot's and Smart Up's Excel exports. Each export is a sheet with a header row;
@@ -9,7 +10,8 @@ import { openLightXlsx, type LightCell, type LightSheet } from "./light-xlsx";
 // - the bot's Russian exports: stock checks (OOS), express orders, ISM payment requests, visits;
 // - the bot's English exports: Market Visit, OOS check, OOS orders (mapped to the same records);
 // - Smart Up: the visit detail (plans and visits) and the totals per TSM (names and zones);
-// - the CRM's employee info (positions and who reports to whom) and its sales report.
+// - the CRM's employee info (positions and who reports to whom) and its sales report;
+// - Smart Up's «Конструктор отчётов» of visits with the start and the end of each.
 
 export type Cell = string | number | null;
 
@@ -115,6 +117,10 @@ export type SuVisitRecord = Base & {
   // "HH:mm"
   start: string | null;
   finish: string | null;
+  // A visit read from the route analysis whose person came to the store several times that day
+  // (the visit-time report): every one of the visits; `start` and `finish` are the first start
+  // and the last end.
+  spans?: VisitSpan[];
   backwall: string | null;
   comment: string | null;
   organization: string | null;
@@ -166,6 +172,37 @@ export type SaleDayRecord = Base & {
   tsm?: string | null;
   blocks?: number;
   sum?: number;
+};
+
+// A made visit of Smart Up's «Конструктор отчётов» (visits with their start and end), as the
+// report has it: `id` is the visit's ID, `person` and `staff` who made it («Штат»: a TSM's or a
+// rep's position code, written as in the route analysis), `zone` the working zone, `storeCode`
+// the client ID, `city` the organization. `start` and `finish` are "HH:mm" (Tashkent), both null
+// when the time is not known: a visit's day is «Дата визита», and a start written on another
+// date (a device's clock, a late sync — 0.6 % of the rows of 11.2026) is not a time of that day.
+export type VisitTimeRecord = Base & {
+  staff: string;
+  zone: string | null;
+  start: string | null;
+  finish: string | null;
+  // «Реализовано»: what was sold on the visit (0 when the cell is empty).
+  sum: number;
+};
+
+// How the visit times are stored: a person's day with the clients visited on it; the ID is
+// «staff|day» (the staff by titleKey). `visits`: client ID → that day's visits to the client,
+// each «HH:mm-HH:mm» or «?» (time not known), joined by commas (read with visitSpans). A month
+// is 83 000 visits but a few thousand person-days, and all a visit is needed for is its times: a
+// row per visit would repeat the person, the zone, the organization and the store's name.
+export type VisitTimeDayRecord = Base & {
+  staff: string;
+  // The working zones of the day's clients.
+  zones: string[];
+  visits: Record<string, string>;
+  // The day's visits, those of them with times, and «Реализовано» summed.
+  count: number;
+  timed: number;
+  sum: number;
 };
 
 // What happened with a client on a day of Smart Up's «Анализ маршрута»: a planned visit made
@@ -241,7 +278,9 @@ export type ParsedRow =
   | { kind: "ROUTE"; record: RouteRecord }
   | { kind: "CLIENT"; record: ClientRecord }
   | { kind: "ISM_CHECK"; record: IsmCheckRecord }
-  | { kind: "AUDIT"; record: VisitRecord };
+  | { kind: "AUDIT"; record: VisitRecord }
+  // A row of the report, or a person's day.
+  | { kind: "SU_VISIT_TIME"; record: VisitTimeRecord | VisitTimeDayRecord };
 
 export type RecordOf<K extends ConnectKind> = Extract<ParsedRow, { kind: K }>["record"];
 
@@ -328,6 +367,7 @@ const KIND_OF: Record<SheetFormat, ConnectKind> = {
   CLIENT: "CLIENT",
   ISM_CHECK: "ISM_CHECK",
   AUDIT: "AUDIT",
+  SU_VISIT_TIME: "SU_VISIT_TIME",
   VISIT_EN: "VISIT",
   OOS_EN: "OOS",
   ORDER_EN: "ORDER",
@@ -344,6 +384,10 @@ export function detectFormat(headers: string[]): SheetFormat | null {
   if (has("Шаблон") && has("Статус проверки")) return "VISIT";
   if (has("Visit Plan Date") && has("Fact Visit Date") && has("Client ID")) return "SU_VISIT";
   if (has("Name of Employee") && has("Planned Visits")) return "SU_PERSON";
+  // «Конструктор отчётов»: visits with their start and end. Its other columns are the report's
+  // own choice (a custom field of the client, the sale of the visit) and may change.
+  if (has("Визит (ИД)") && has("Дата визита") && has("Начало визита") && has("ИД клиента"))
+    return "SU_VISIT_TIME";
   if (has("Название") && has("Руководитель") && has("Рабочие зоны")) return "SU_POSITION";
   if (has("ИД клиента") && has("ТМЦ") && has("Количество продажи")) return "SALE";
   if (has("ИД") && has("GPS координаты") && has("Responsible TSM")) return "CLIENT";
@@ -401,6 +445,8 @@ export function parseRow(format: SheetFormat, headers: string[], cells: Cell[]):
       return parseClient(headers, cells);
     case "ISM_CHECK":
       return parseIsmCheck(headers, cells);
+    case "SU_VISIT_TIME":
+      return parseVisitTime(headers, cells);
     // Read as a whole sheet (its days are columns): see parseRouteSheet.
     case "ROUTE":
     case "AUDIT":
@@ -760,6 +806,155 @@ export function collectSales() {
   };
 }
 
+// The day of a row of the visit-time report, or null: a row without a real «Дата визита» (the
+// «ИТОГО» line under the table) is not a visit — and not a row to count as skipped either.
+const visitTimeDay = (headers: string[], cells: Cell[]) =>
+  parseDateTime(cells[headers.indexOf("Дата визита")] ?? null)?.slice(0, 10) ?? null;
+
+// «Конструктор отчётов»: a made visit with its start and end («02.11.2026 10:15:42», Tashkent).
+// The day is «Дата визита»; the times are kept only when the start is written on that same day.
+// An end on a later date (the visit was closed after midnight) is the end of the day.
+function parseVisitTime(headers: string[], cells: Cell[]): ParsedRow | null {
+  const get = getter(headers, cells);
+  const id = str(get("Визит (ИД)"));
+  const storeCode = str(get("ИД клиента"));
+  const staff = personCode(str(get("Штат")));
+  const day = visitTimeDay(headers, cells);
+  if (!id || !storeCode || !staff || !day) return null;
+  const began = parseDateTime(get("Начало визита"));
+  const ended = parseDateTime(get("Конец визита"));
+  const start = began !== null && began.slice(0, 10) === day ? began.slice(11, 16) : null;
+  const finish =
+    start === null || ended === null || ended.slice(0, 10) < day
+      ? null
+      : ended.slice(0, 10) > day
+        ? "23:59"
+        : ended.slice(11, 16);
+  return {
+    kind: "SU_VISIT_TIME",
+    record: {
+      id,
+      storeCode,
+      storeName: str(get("Клиент")) ?? storeCode,
+      city: str(get("Организация")),
+      channel: null,
+      at: `${day}T${start ?? "00:00"}`,
+      day,
+      month: day.slice(0, 7),
+      person: staff,
+      staff,
+      zone: personCode(str(get("Рабочая зона"))),
+      // Without an end there is no window to check against: the time is not known.
+      start: finish === null ? null : start,
+      finish,
+      sum: num(get("Реализовано")) ?? 0,
+    },
+  };
+}
+
+// A visit's times as stored inside a person's day, and the mark of a visit without them.
+const NO_TIME = "?";
+export type VisitSpan = [start: string, finish: string];
+
+// The visits to a client on a stored day: how many there were, and the times of those that
+// have them, the earliest first.
+export function visitSpans(text: string | undefined): { visits: number; spans: VisitSpan[] } {
+  if (!text) return { visits: 0, spans: [] };
+  const parts = text.split(",");
+  const spans = parts
+    .filter((part) => part !== NO_TIME)
+    .map((part) => part.split("-") as VisitSpan)
+    .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  return { visits: parts.length, spans };
+}
+
+// Gathers the visits of the report into people's days. Takes rows of the report and stored
+// days alike. A visit ID repeated among the rows is one visit; a test store's visits are left
+// out and counted (`test`): a stored day has no store names to tell them by later.
+export function collectVisitTimes() {
+  const days = new Map<string, VisitTimeDayRecord>();
+  // Texts are kept once and as copies of their own, as in collectSales: a string cut out of a
+  // big file's text would keep that whole piece of the file in memory.
+  const pool = new Map<string, string>();
+  const copy = (text: string) => Buffer.from(text).toString();
+  const once = (text: string) => {
+    let kept = pool.get(text);
+    if (kept === undefined) pool.set((kept = copy(text)), kept);
+    return kept;
+  };
+  const seen = new Set<string>();
+  let visits = 0;
+  let test = 0;
+  const dayOf = (from: Base & { staff: string }) => {
+    const id = `${titleKey(from.staff)}|${from.day}`;
+    let day = days.get(id);
+    if (!day) {
+      day = {
+        id: copy(id),
+        storeCode: "",
+        storeName: "",
+        city: from.city === null ? null : once(from.city),
+        channel: null,
+        at: once(`${from.day}T00:00`),
+        day: once(from.day),
+        month: once(from.month),
+        person: once(from.staff),
+        staff: once(from.staff),
+        zones: [],
+        visits: {},
+        count: 0,
+        timed: 0,
+        sum: 0,
+      };
+      days.set(day.id, day);
+    }
+    return day;
+  };
+  const put = (day: VisitTimeDayRecord, client: string, times: string, count: number) => {
+    const key = once(client);
+    const was = day.visits[key];
+    day.visits[key] = copy(was ? `${was},${times}` : times);
+    day.count += count;
+    visits += count;
+  };
+  const zoned = (day: VisitTimeDayRecord, zone: string | null) => {
+    if (zone && !day.zones.includes(zone)) day.zones.push(once(zone));
+  };
+  return {
+    add(record: VisitTimeRecord | VisitTimeDayRecord) {
+      if ("visits" in record) {
+        const day = dayOf(record);
+        for (const zone of record.zones) zoned(day, zone);
+        for (const [client, times] of Object.entries(record.visits))
+          put(day, client, times, times.split(",").length);
+        day.timed += record.timed;
+        day.sum += record.sum;
+        return;
+      }
+      if (seen.has(record.id)) return;
+      seen.add(copy(record.id));
+      if (isTestStore(record.storeName, record.storeCode)) {
+        test++;
+        return;
+      }
+      const day = dayOf(record);
+      zoned(day, record.zone);
+      const timed = record.start !== null && record.finish !== null;
+      put(day, record.storeCode, timed ? `${record.start}-${record.finish}` : NO_TIME, 1);
+      if (timed) day.timed += 1;
+      day.sum += record.sum;
+    },
+    days: () => [...days.values()],
+    // The visits gathered (a person's day stands for several) and the test stores' left out.
+    get visits() {
+      return visits;
+    },
+    get test() {
+      return test;
+    },
+  };
+}
+
 const PHOTO_COLUMNS = ["Фото 1", "Фото 2", "Фото 3", "Фото 4", "Фото 5"];
 // The questionnaire a BDM fills in on a visit with (or after) a TSM: «BDM Audit Опросник 11.2026».
 const AUDIT_TEMPLATE = /audit|аудит/i;
@@ -1102,8 +1297,12 @@ export type ParsedSheet = {
   skipped: number;
   // The rows left out as samples (see SAMPLE_MARK); not there when the sheet has none.
   samples?: number;
+  // The rows of test stores left out while reading (the visit times are stored without the
+  // stores' names); the other kinds keep such rows and leave them out of the numbers.
+  test?: number;
 };
 const sampleCount = (samples: number | undefined) => (samples ? { samples } : {});
+const testCount = (test: number | undefined) => (test ? { test } : {});
 
 // "…23.11.2026 18_01_45.xlsx" → that day (noon in Tashkent), for an export that names its date.
 function dateInName(name: string | undefined): Date | null {
@@ -1118,11 +1317,12 @@ const HEADER_ROWS = 15;
 const headerOf = (cells: Cell[]) => cells.map((v) => String(v ?? "").trim());
 
 // The export that row `row` of a sheet is the header of. Only Smart Up's own reports start below
-// row 1: the route analysis (under its legend) and the sales report (under the lines of the
-// filters it was made with).
+// row 1: the route analysis (under its legend) and the reports of «Конструктор отчётов» — sales
+// and visit times (under the lines of the filters they were made with, when it writes them).
+const BELOW_ROW_ONE: SheetFormat[] = ["ROUTE", "SALE", "SU_VISIT_TIME"];
 function formatAt(row: number, cells: Cell[]): SheetFormat | null {
   const format = detectFormat(headerOf(cells));
-  return row > 1 && format !== "ROUTE" && format !== "SALE" ? null : format;
+  return row > 1 && format && !BELOW_ROW_ONE.includes(format) ? null : format;
 }
 
 // A totals row («Итого») is not data.
@@ -1141,6 +1341,16 @@ function saleDays(rows: ParsedRow[]): ParsedRow[] {
   const sales = collectSales();
   for (const row of rows) if (row.kind === "SALE") sales.add(row.record);
   return sales.days().map((record) => ({ kind: "SALE", record }));
+}
+
+// The rows of a visit-time sheet as people's days, and the test stores' rows left out.
+function visitTimeDays(rows: ParsedRow[]): { rows: ParsedRow[]; test: number } {
+  const visits = collectVisitTimes();
+  for (const row of rows) if (row.kind === "SU_VISIT_TIME") visits.add(row.record);
+  return {
+    rows: visits.days().map((record) => ({ kind: "SU_VISIT_TIME", record })),
+    test: visits.test,
+  };
 }
 
 // Is a merged range («A1:D1») harmless to read without merging: it lies in one row, not below the
@@ -1193,11 +1403,62 @@ async function parseSalesSheet(sheet: LightSheet): Promise<ParsedSheet> {
   };
 }
 
+// A visit-time sheet read row by row, straight into people's days. Throws where it could read
+// the sheet differently from exceljs, as the sales sheet does.
+async function parseVisitTimeSheet(sheet: LightSheet): Promise<ParsedSheet> {
+  const visits = collectVisitTimes();
+  let headers: string[] | null = null;
+  let headerRow = 0;
+  let dateColumns: number[] = [];
+  let skipped = 0;
+  let samples = 0;
+  const merges = await sheet.rows((raw, row) => {
+    if (!headers) {
+      const cells = raw.map(cellValue);
+      if (formatAt(row, cells) !== "SU_VISIT_TIME") return;
+      const found = headerOf(cells);
+      headers = found;
+      headerRow = row;
+      dateColumns = ["Дата визита", "Начало визита", "Конец визита"]
+        .map((name) => found.indexOf(name))
+        .filter((at) => at >= 0);
+      return;
+    }
+    const cells = headers.map((_, i) => cellValue(raw[i] ?? null));
+    if (cells.every((c) => c === null) || isTotals(cells)) return;
+    if (row === headerRow + 1 && headerOf(cells).join("|") === headers.join("|")) return;
+    if (isSample(cells)) {
+      samples++;
+      return;
+    }
+    // Smart Up writes the day and the times as text; a real date cell is a number with a date
+    // format, and formats are not read here.
+    for (const at of dateColumns) {
+      const date = raw[at] ?? null;
+      if (date !== null && typeof date !== "string") throw new Error("visit times: a date cell");
+    }
+    if (!visitTimeDay(headers, cells)) return;
+    const visit = parseRow("SU_VISIT_TIME", headers, cells);
+    if (visit?.kind === "SU_VISIT_TIME") visits.add(visit.record);
+    else skipped++;
+  });
+  if (!merges.every((range) => mergeAbove(range, headerRow)))
+    throw new Error("visit times: merged");
+  return {
+    kind: "SU_VISIT_TIME",
+    rows: visits.days().map((record) => ({ kind: "SU_VISIT_TIME", record })),
+    skipped,
+    ...sampleCount(samples),
+    ...testCount(visits.test),
+  };
+}
+
 // Smart Up's sales report of three months is 388 000 rows in 21 MB, and exceljs needs about 3 GB
-// and half a minute to load it. So a workbook with nothing but sales reports in it is read with
-// the light reader. Null: not such a workbook — another export in it, or no sales at all.
-async function parseSalesWorkbook(buffer: Buffer): Promise<ParsedSheet[] | null> {
-  const sales: LightSheet[] = [];
+// and half a minute to load it; its visit-time report of a month is 83 000 rows in a sheet of
+// 61 MB of XML. So a workbook with nothing but those reports in it is read with the light
+// reader. Null: not such a workbook — another export in it, or none of the two at all.
+async function parseBigWorkbook(buffer: Buffer): Promise<ParsedSheet[] | null> {
+  const big: { sheet: LightSheet; format: "SALE" | "SU_VISIT_TIME" }[] = [];
   for (const sheet of await openLightXlsx(buffer)) {
     // A look at the top of the sheet: the reading stops at the header.
     let format = null as SheetFormat | null;
@@ -1206,12 +1467,15 @@ async function parseSalesWorkbook(buffer: Buffer): Promise<ParsedSheet[] | null>
       format = formatAt(row, cells.map(cellValue));
       if (format) return false;
     });
-    if (format === "SALE") sales.push(sheet);
+    if (format === "SALE" || format === "SU_VISIT_TIME") big.push({ sheet, format });
     else if (format) return null;
   }
-  if (!sales.length) return null;
+  if (!big.length) return null;
   const sheets: ParsedSheet[] = [];
-  for (const sheet of sales) sheets.push(await parseSalesSheet(sheet));
+  for (const { sheet, format } of big)
+    sheets.push(
+      format === "SALE" ? await parseSalesSheet(sheet) : await parseVisitTimeSheet(sheet),
+    );
   return sheets;
 }
 
@@ -1219,15 +1483,15 @@ async function parseSalesWorkbook(buffer: Buffer): Promise<ParsedSheet[] | null>
 // in row 2 (Smart Up's totals have a two-row header) is not data. The header is row 1, except in
 // Smart Up's route analysis (a legend comes first) and its sales report (filter lines come first).
 // A sheet with rows of two kinds (Market Visits and BDM audits) gives a sheet per kind; a sales
-// sheet gives store-days, not rows. The rows of the samples workbook (SAMPLE_MARK) are left out
-// and counted, in whichever sheet they are.
+// sheet gives store-days, not rows, and a visit-time sheet people's days. The rows of the samples
+// workbook (SAMPLE_MARK) are left out and counted, in whichever sheet they are.
 export async function parseWorkbook(
   buffer: Buffer,
   options: { name?: string; now?: Date } = {},
 ): Promise<ParsedSheet[]> {
   // Whatever the light reader cannot read exactly as exceljs would goes the usual way.
-  const sales = await parseSalesWorkbook(buffer).catch(() => null);
-  if (sales) return sales;
+  const big = await parseBigWorkbook(buffer).catch(() => null);
+  if (big) return big;
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(buffer as unknown as ArrayBuffer);
   const sheets: ParsedSheet[] = [];
@@ -1273,6 +1537,8 @@ export async function parseWorkbook(
         samples.set(kind, (samples.get(kind) ?? 0) + 1);
         continue;
       }
+      // (A row of the visit-time report without a real day is not a visit: nothing to skip.)
+      if (format === "SU_VISIT_TIME" && !visitTimeDay(headers, cells)) continue;
       const row = parseRow(format, headers, cells);
       if (!row) {
         skipped++;
@@ -1288,11 +1554,13 @@ export async function parseWorkbook(
     if (!byKind.size) byKind.set(KIND_OF[format], []);
     let counted = false;
     for (const [kind, rows] of byKind) {
+      const visits = kind === "SU_VISIT_TIME" ? visitTimeDays(rows) : null;
       sheets.push({
         kind,
-        rows: kind === "SALE" ? saleDays(rows) : rows,
+        rows: kind === "SALE" ? saleDays(rows) : (visits?.rows ?? rows),
         skipped: counted ? 0 : skipped,
         ...sampleCount(samples.get(kind)),
+        ...testCount(visits?.test),
       });
       counted = true;
     }

@@ -11,6 +11,7 @@ import {
   TABLE_MAX_AGE_DAYS,
   targetDay,
   UPLOAD_KINDS,
+  visitSource,
   weekdayOf,
   workdays,
   type Block,
@@ -69,7 +70,8 @@ export type Gap = {
   blocks: Block[];
   // It touches this month or the one before: the days the period chips of the page reach.
   recent: boolean;
-  // The visit detail is missing, but the route analysis of the month stands in for it.
+  // The times of the visits are missing — the visit-time report or the visit detail, whichever
+  // is named — but the route analysis of the month gives the visits themselves.
   viaRoute: boolean;
   // What the kind has: its last day (tail), its first (head), the last day of the month's
   // export (monthPartial), the day its export was made (export), the day it was loaded
@@ -120,6 +122,11 @@ export function findGaps(coverage: ConnectCoverage, today: string): Gap[] {
     Side
   >;
   const detail = dailySides.SU_VISIT;
+  const times = dailySides.SU_VISIT_TIME;
+  // Which report gives the visits their times now (coverage.ts): its working week is the one
+  // the times are expected on.
+  const source = visitSource(coverage);
+  const timed = source === "times" ? times : detail;
   const sides = bySide<Side>((side) =>
     side === "ROUTE"
       ? { loaded: routeDays.size > 0, has: routeCovers, active: routeDays, work: ALL_WEEK }
@@ -155,12 +162,14 @@ export function findGaps(coverage: ConnectCoverage, today: string): Gap[] {
       }
     }
   }
-  // The visit detail's own days: where the route analysis stands in for it, the visits are
-  // counted but weaker (no visit times) — said apart from the days nothing covers.
+  // The days the route analysis alone gives the visits of — no detail and no visit times: the
+  // visits are counted but weaker (no times to check against) — said apart from the days
+  // nothing covers. A day the route analysis and the visit-time report both have lacks nothing.
   const viaRoute: Missing = new Map();
   for (const leader of ["VISIT", "OOS"] as const)
     for (const day of sides[leader].active) {
-      if (detail.has(day) || !routeCovers(day) || !detail.work.has(weekdayOf(day))) continue;
+      if (detail.has(day) || times.has(day) || !routeCovers(day)) continue;
+      if (!timed.work.has(weekdayOf(day))) continue;
       let entry = viaRoute.get(day);
       if (!entry) viaRoute.set(day, (entry = { blocks: new Set(), against: new Set() }));
       entry.blocks.add("visits");
@@ -232,15 +241,35 @@ export function findGaps(coverage: ConnectCoverage, today: string): Gap[] {
   };
 
   for (const kind of ["VISIT", "OOS", "ORDER", "SALE"] as const) classify(kind, missing[kind]);
-  // Smart Up visits: the days neither the detail nor a route covers, then the days only a
-  // route does. Without any detail, a route that ends early is said as the route's own gap.
-  if (detail.loaded) {
+  // Smart Up visits. With the visit detail as their source: the days neither it nor a route
+  // covers, then the days only a route does. With the route analysis and the visit times: the
+  // days the times lack — the detail is asked for nowhere. With neither report: the times are
+  // what is missing next to a route analysis (the detail would do as well), and without a route
+  // analysis either there are no visits at all.
+  const routeGivesVisits = source === "times" || (source === null && sides.ROUTE.loaded);
+  if (source === "detail") {
     classify("SU_VISIT", missing.SU);
     classify("SU_VISIT", viaRoute, { viaRoute: true });
+  } else if (source === "times") {
+    classify("SU_VISIT_TIME", viaRoute, { viaRoute: true });
   } else if (!sides.ROUTE.loaded) {
     if (missing.SU.size) add("none", "SU_VISIT", [...missing.SU.keys()], missing.SU);
   } else if (viaRoute.size) {
-    add("none", "SU_VISIT", [...viaRoute.keys()], viaRoute, { viaRoute: true });
+    add("none", "SU_VISIT_TIME", [...viaRoute.keys()], viaRoute, { viaRoute: true });
+  }
+  if (routeGivesVisits) {
+    const lacks = (day: string, block: Block, against: Iterable<ConnectKind>) => {
+      let entry = missing.ROUTE.get(day);
+      if (!entry) missing.ROUTE.set(day, (entry = { blocks: new Set(), against: new Set() }));
+      entry.blocks.add(block);
+      for (const kind of against) entry.against.add(kind);
+    };
+    // The visits are read from the route analysis: a day it does not reach is its own gap, in
+    // «Визиты (Smart Up) и Connect Bot» too.
+    for (const [day, entry] of missing.SU) lacks(day, "visits", entry.against);
+    // The visit times do nothing by themselves: plan and fact are the route analysis'.
+    for (const day of times.active)
+      if (!detail.has(day) && !routeCovers(day)) lacks(day, "visits", ["SU_VISIT_TIME"]);
   }
 
   // The route analysis, month by month.
@@ -264,7 +293,7 @@ export function findGaps(coverage: ConnectCoverage, today: string): Gap[] {
     const others = (day: string) => DAILY_KINDS.filter((k) => dailySides[k].has(day));
     const dates = eachDay(addDays(to, 1), end).filter((day) => others(day).length > 0);
     if (dates.length)
-      add("monthPartial", "ROUTE", dates, null, {
+      add("monthPartial", "ROUTE", dates, missing.ROUTE, {
         loaded: to,
         blocks: routeBlocks,
         against: DAILY_KINDS.filter((k) => dates.some((day) => dailySides[k].has(day))),

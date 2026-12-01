@@ -11,6 +11,7 @@ import {
   TABLE_MAX_AGE_DAYS,
   targetDay,
   UPLOAD_KINDS,
+  visitSource,
   weekdayOf,
   workdays,
   type ConnectCoverage,
@@ -23,7 +24,7 @@ import {
 // importer does with each kind (saveRows in service.ts), see PERIOD_RULE.
 
 // The fields of the field staff's own work: a kind not loaded yet starts where these start.
-const FIELD_KINDS = ["SU_VISIT", "VISIT", "OOS", "ORDER"] as const;
+const FIELD_KINDS = ["SU_VISIT", "SU_VISIT_TIME", "VISIT", "OOS", "ORDER"] as const;
 
 export type RouteMonthAdvice = {
   month: string;
@@ -58,6 +59,13 @@ export type Advice = {
   through: string | null;
   // A whole table: days since it was loaded.
   age: number | null;
+  // Not needed now, whatever its status: the other report about the visits gives the same.
+  // The visit detail (and its sheet of totals) next to a route analysis, whose visits take
+  // their times from the visit-time report; the visit-time report next to a visit detail that
+  // is the fresher of the two.
+  optional: boolean;
+  // Nothing about Smart Up's visits is loaded yet: either of the two ways will do.
+  either: boolean;
 };
 
 export function uploadAdvice(
@@ -77,6 +85,17 @@ export function uploadAdvice(
   const othersFrom = fieldFrom ?? loaded("SALE")?.from ?? null;
   const startFrom = othersFrom ?? startOfMonth(addMonths(today, -1));
 
+  // Which of the two reports about the visits is the one in use (coverage.ts).
+  const source = visitSource(coverage);
+  const routeLoaded = Object.keys(coverage.routeMonths).length > 0;
+  const optional: ConnectKind[] =
+    source === "detail"
+      ? ["SU_VISIT_TIME"]
+      : source === "times" || routeLoaded
+        ? ["SU_VISIT", "SU_PERSON"]
+        : [];
+  const either = source === null && !routeLoaded;
+
   const blank = (kind: ConnectKind): Advice => ({
     kind,
     rule: PERIOD_RULE[kind],
@@ -87,6 +106,8 @@ export function uploadAdvice(
     linedUp: false,
     through: null,
     age: null,
+    optional: optional.includes(kind),
+    either: either && (kind === "SU_VISIT" || kind === "SU_VISIT_TIME"),
   });
 
   const range = (kind: ConnectKind): Advice => {

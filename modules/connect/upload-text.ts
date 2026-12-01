@@ -69,8 +69,29 @@ export function periodRuleText(kind: ConnectKind) {
   );
 }
 
-// «Какой период брать» of a kind: the sentence to follow, and what explains it.
+// «Какой период брать» of a kind: the sentence to follow, and what explains it. A report that
+// is not needed now says so first, and its period after that — for whoever loads it all the same.
 export function adviceText(advice: Advice, today: string): { main: string; notes: string[] } {
+  const period = periodText(advice, today);
+  if (isOptional(advice) && isOptionalKind(advice.kind))
+    return {
+      main: t(`connectData.advice.optional.${advice.kind}`),
+      notes: [t("connectData.advice.optional.still", { period: period.main }), ...period.notes],
+    };
+  return advice.either
+    ? { main: period.main, notes: [...period.notes, t("connectData.advice.either")] }
+    : period;
+}
+
+// Said as «не обязательно»: not needed and not loaded up to date anyway (what is fresh is
+// simply fresh).
+export const isOptional = (advice: Advice) => advice.optional && advice.status !== "fresh";
+
+const OPTIONAL_KINDS = ["SU_VISIT", "SU_PERSON", "SU_VISIT_TIME"] as const;
+const isOptionalKind = (kind: ConnectKind): kind is (typeof OPTIONAL_KINDS)[number] =>
+  (OPTIONAL_KINDS as readonly ConnectKind[]).includes(kind);
+
+function periodText(advice: Advice, today: string): { main: string; notes: string[] } {
   const day = (value: string) => dayText(value, today);
   const notes: string[] = [];
   const byId = advice.rule === "records" || advice.rule === "rare";
@@ -180,22 +201,50 @@ export function gapText(
   const rule = PERIOD_RULE[gap.kind];
   const blocks = gap.blocks.map(blockTitle);
   const via = gap.viaRoute ? ` ${t("connectData.gaps.viaRoute")}` : "";
-  const fixRange = t(
-    rule === "days" ? "connectData.gaps.fix.days" : "connectData.gaps.fix.records",
-    { kind, range },
-  );
+  // The visit-time report next to data the route analysis does not cover.
+  const needsRoute =
+    gap.kind === "ROUTE" && gap.against.includes("SU_VISIT_TIME")
+      ? ` ${t("connectData.gaps.timesNeedRoute")}`
+      : "";
+  // The times of the visits come from either report: the one this team exports is named
+  // first, the other is offered where it is not the report already in use.
+  const eitherReport =
+    gap.viaRoute && (gap.kind === "SU_VISIT" || gap.type === "none")
+      ? t("connectData.gaps.fix.visitTimes", {
+          times: kindName("SU_VISIT_TIME"),
+          detail: kindName("SU_VISIT"),
+          range,
+        })
+      : null;
+  const fixRange =
+    eitherReport ??
+    t(rule === "days" ? "connectData.gaps.fix.days" : "connectData.gaps.fix.records", {
+      kind,
+      range,
+    });
   switch (gap.type) {
     case "none":
       return {
         title: t("connectData.gaps.none.title", { kind }),
         detail: t("connectData.gaps.none.detail", { against, range }) + via,
         blocks,
-        fix: fixRange,
+        // No visits of Smart Up at all: the route analysis with the visit times, or the detail.
+        fix:
+          gap.kind === "SU_VISIT" && !gap.viaRoute
+            ? t("connectData.gaps.fix.visits", {
+                times: kindName("SU_VISIT_TIME"),
+                detail: kindName("SU_VISIT"),
+                range,
+              })
+            : fixRange,
       };
     case "tail":
       return {
         title: t("connectData.gaps.missing", { kind, range }),
-        detail: t("connectData.gaps.tail", { loaded, against, to: dayText(gap.to!, today) }) + via,
+        detail:
+          t("connectData.gaps.tail", { loaded, against, to: dayText(gap.to!, today) }) +
+          via +
+          needsRoute,
         blocks,
         fix:
           gap.kind === "ROUTE"
@@ -220,7 +269,7 @@ export function gapText(
     case "month":
       return {
         title: t("connectData.gaps.month.title", { month }),
-        detail: t("connectData.gaps.month.detail", { against }),
+        detail: t("connectData.gaps.month.detail", { against }) + needsRoute,
         blocks,
         fix: t("connectData.gaps.fix.month", { month }),
       };

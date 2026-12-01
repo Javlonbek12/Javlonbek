@@ -23,6 +23,7 @@ import {
   lastImports,
 } from "@/modules/connect/service";
 import { connectSources } from "@/modules/connect/sources";
+import { lineProblem } from "@/modules/connect/upload-lines";
 import { uploadAdvice } from "@/modules/connect/upload-advice";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { getSettings } from "@/modules/core/settings/service";
@@ -42,6 +43,8 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
   const params = await searchParams;
   const error = ERRORS.find((e) => e === params.error);
   const done = typeof params.done === "string" ? params.done.split("\n").filter(Boolean) : [];
+  // The files of the upload that were not loaded (the others were).
+  const notLoaded = done.filter((line) => lineProblem(line.split("|")[1] ?? "")).length;
   const { timezone } = await getSettings(user.id);
   const [imports, { rows: loaded, coverage }, sources, uploaders, steps] = await Promise.all([
     lastImports(),
@@ -90,7 +93,11 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
       )}
       {done.length > 0 && (
         <div role="status" className="rounded-md bg-emerald-500/10 p-3 text-sm">
-          <p className="font-medium">{t("connect.import.done")}</p>
+          <p className="font-medium">
+            {notLoaded
+              ? t("connect.import.donePartly", { count: notLoaded })
+              : t("connect.import.done")}
+          </p>
           <ul className="mt-1 flex flex-col gap-0.5">
             {done.map((line) => {
               const [
@@ -107,6 +114,16 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
                 replaced = "",
                 samples = "0",
               ] = line.split("|");
+              const problem = lineProblem(kind);
+              if (problem)
+                return (
+                  <li key={line} className="font-medium text-amber-700 dark:text-amber-300">
+                    {t("connect.import.notLoaded", {
+                      file,
+                      why: t(`connect.import.problems.${problem}`),
+                    })}
+                  </li>
+                );
               const range = from && to ? formatRange(from, to, today) : null;
               // Under the line: the days (sales have them in the line), the rows replaced, test
               // stores left out.
@@ -135,7 +152,10 @@ export default async function ConnectImportPage({ searchParams }: PageProps<"/co
                           count: plural("connect.words.rows", Number(created)),
                           range: range ?? "—",
                         })
-                      : kind === "SU_VISIT" || kind === "ROUTE" || kind === "CLIENT"
+                      : kind === "SU_VISIT" ||
+                          kind === "SU_VISIT_TIME" ||
+                          kind === "ROUTE" ||
+                          kind === "CLIENT"
                         ? t("connect.import.resultSmartUp", { file, kind: kindName(kind), created })
                         : t("connect.import.result", {
                             file,

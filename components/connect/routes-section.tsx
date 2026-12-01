@@ -17,6 +17,7 @@ import {
   type RouteTotals,
   type RouteZone,
 } from "@/modules/connect/routes";
+import { routeVisitsNote } from "@/modules/connect/route-visits";
 import type { RoutesBlock } from "@/modules/connect/routes-report";
 import { SHOWN } from "@/modules/connect/shown";
 import { deltaTone, zoneTone } from "@/modules/connect/tone";
@@ -173,17 +174,9 @@ export function RoutesSection({
       {t("connect.routes.dataDate", { date: formatDay(block.dataDate) })}
     </p>
   );
-  // The Smart Up visits of these days come from the route analysis.
-  const visitNote = block.visitDays.length > 0 && (
-    <p className="text-muted-foreground text-xs">
-      {t("connect.routes.visitsFromRoutes", {
-        days:
-          block.visitDays.length === 1
-            ? formatDay(block.visitDays[0]!)
-            : formatRange(block.visitDays[0]!, block.visitDays.at(-1)!, a.to),
-      })}
-    </p>
-  );
+  // The Smart Up visits of these days come from the route analysis: with their times or not.
+  const visitText = routeVisitsNote(block.visitSource, a.to);
+  const visitNote = visitText && <p className="text-muted-foreground text-xs">{visitText}</p>;
   const previous = formatRange(a.previous.from, a.previous.to, a.to);
 
   if (block.level === "executor") {

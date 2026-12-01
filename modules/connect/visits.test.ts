@@ -9,6 +9,7 @@ import {
   HAS_EQUIPMENT_QUESTION,
   finalMarketVisits,
   finalOosChecks,
+  hasTimes,
   inVisitWindow,
   mvResult,
   needsAttention,
@@ -21,6 +22,7 @@ import {
   tsmDetail,
   tsmRows,
   visitSections,
+  visitTimesText,
   type VisitData,
   topAnswers,
 } from "./visits";
@@ -273,6 +275,36 @@ describe("A Smart Up visit and Connect Bot", () => {
       finalOos(oos("1")),
     );
     expect(edge.status).toBe("ok");
+  });
+
+  it("does not check a visit without a start or an end: neither in time nor out of it", () => {
+    expect(hasTimes(visit())).toBe(true);
+    for (const times of [
+      { start: null, finish: null },
+      { start: "10:00", finish: null },
+    ]) {
+      expect(hasTimes(visit(times))).toBe(false);
+      const check = checkVisit(
+        visit(times),
+        finalMv(mv("1", FULL, { at: `${DAY}T23:40` })),
+        finalOos(oos("1", { at: `${DAY}T23:50` })),
+      );
+      expect(check).toMatchObject({ status: "ok", mvInTime: null, oosInTime: null });
+    }
+    // Such a visit is out of the «во время визита» share, the visit next to it is in it.
+    const a = analyzeVisits(
+      data({
+        suVisits: [
+          visit({ finish: null }),
+          visit({ id: "SU-2", storeCode: "900002", storeName: "Тестовая точка 2" }),
+        ],
+        mv: [mv("1", FULL), mv("2", FULL, { storeCode: "900002", storeName: "Тестовая точка 2" })],
+      }),
+    );
+    expect(visitSections(a).visits).toMatchObject({ withConnect: 2, timed: 1, inTime: 1 });
+    expect(visitTimesText(visit())).toBe("10:00–10:20");
+    expect(visitTimesText(visit({ finish: null }))).toBe("10:00–?");
+    expect(visitTimesText(visit({ start: null, finish: null }))).toBeNull();
   });
 
   it("flags a MV or OOS by another employee than the route owner", () => {

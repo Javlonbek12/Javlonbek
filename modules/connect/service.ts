@@ -12,6 +12,7 @@ import { isDaily, UPLOAD_KINDS, type ConnectCoverage, type DailyKind } from "./c
 import { buildHierarchy, type Hierarchy } from "./hierarchy";
 import {
   collectSales,
+  collectVisitTimes,
   parseWorkbook,
   personCode,
   saleLines,
@@ -19,8 +20,9 @@ import {
   type ParsedRow,
   type ParsedSheet,
   type RecordOf,
+  type VisitTimeDayRecord,
 } from "./parse";
-import { visitsFromRoutes } from "./route-visits";
+import { indexVisitTimes, visitsFromRoutes } from "./route-visits";
 import { DEFAULT_RULES, parseRules, type ConnectRules } from "./rules";
 import { SALES_WINDOW_DAYS } from "./sales";
 import { removeConnectSources, storeConnectSources, type SourceKind } from "./sources";
@@ -69,7 +71,8 @@ export async function loadDataset(filter: ConnectFilter = {}): Promise<Dataset> 
 // Smart Up visits and the bot's MVs, checks and orders of the days from..to (inclusive), every
 // TSM of Smart Up's totals, and the sales of the stores ordered from in from..to + 3 days. The
 // days without a single Smart Up visit take the TSMs' visits from the route analysis (`source`:
-// the routes and the positions when the caller has them already).
+// the routes and the positions when the caller has them already), and those visits their times
+// from the visit-time report, where it has the same person, client and day.
 export async function loadVisitData(
   period: { from: string; to: string },
   source?: { routes: RecordOf<"ROUTE">[]; hierarchy: Hierarchy | null },
@@ -108,17 +111,20 @@ export async function loadVisitData(
     }),
   ]);
   const suVisits = of("SU_VISIT");
-  const fromRoutes = visitsFromRoutes(source?.routes ?? (await loadRoutes(period)), {
+  const routes = source?.routes ?? (await loadRoutes(period));
+  const fromRoutes = visitsFromRoutes(routes, {
     ...period,
     hierarchy: source ? source.hierarchy : await loadHierarchy(),
     // A day with any row of the visit detail (a test store's too) is the detail's.
     covered: new Set(
       rows.filter((r) => r.kind === "SU_VISIT").map((r) => (r.data as RecordOf<"SU_VISIT">).day),
     ),
+    times: routes.length ? await loadVisitTimes(period) : undefined,
   });
   return {
     suVisits: fromRoutes.visits.length ? [...suVisits, ...fromRoutes.visits] : suVisits,
     routeDays: fromRoutes.days,
+    routeTimeDays: fromRoutes.timeDays,
     mv: of("VISIT"),
     oos: of("OOS"),
     orders,
@@ -129,6 +135,17 @@ export async function loadVisitData(
     salesRange:
       range._min.day && range._max.day ? { from: range._min.day, to: range._max.day } : null,
   };
+}
+
+// The visit times of the days from..to: who visited which client when (see indexVisitTimes).
+// A month is a few thousand people's days, read whole: the staff is matched by titleKey, which
+// the database cannot do by the index.
+export async function loadVisitTimes(period: { from: string; to: string }) {
+  const rows = await db.connectRecord.findMany({
+    where: { kind: "SU_VISIT_TIME", day: { gte: period.from, lte: period.to } },
+    select: { data: true },
+  });
+  return indexVisitTimes(rows.map((r) => r.data as VisitTimeDayRecord));
 }
 
 // The positions of the last employee info uploaded, as a tree (null: none uploaded). In order of
@@ -205,8 +222,11 @@ export async function connectTotal() {
 export async function connectDataDate(): Promise<string | null> {
   const { _max } = await db.connectRecord.aggregate({
     // People and positions have no day; sales have their own date in the orders block.
-    // …and the client base none; a route analysis is a month so far, not the bot's data.
-    where: { kind: { notIn: ["SU_PERSON", "SU_POSITION", "SALE", "CLIENT", "ROUTE"] } },
+    // …and the client base none; a route analysis is a month so far, not the bot's data; the
+    // visit times only add to the route analysis.
+    where: {
+      kind: { notIn: ["SU_PERSON", "SU_POSITION", "SALE", "CLIENT", "ROUTE", "SU_VISIT_TIME"] },
+    },
     _max: { day: true },
   });
   return _max.day;
@@ -312,7 +332,13 @@ export async function connectLoaded(timezone: string) {
     coverage,
     rows: groups.map((g) => ({
       kind: g.kind,
-      count: g.kind === "SALE" ? (sold?.lines ?? 0) : g._count._all,
+      // A row of the visit times is a person's day: counted in visits, which is its days summed.
+      count:
+        g.kind === "SALE"
+          ? (sold?.lines ?? 0)
+          : g.kind === "SU_VISIT_TIME"
+            ? Object.values(coverage.days.SU_VISIT_TIME ?? {}).reduce((a, b) => a + b, 0)
+            : g._count._all,
       from: g._min.day || null,
       to: g._max.day || null,
       at: g._max.updatedAt,
@@ -339,7 +365,8 @@ async function readCoverage(timezone: string, sales: boolean) {
       _max: { day: true, updatedAt: true },
     }),
     // Counted from the index alone for the four kinds; a Smart Up visit counts on its day when it
-    // was made (a plan for a day ahead is not data), which is in the row itself.
+    // was made (a plan for a day ahead is not data), which is in the row itself; the visit times
+    // are a person's day per row, with the day's visits counted inside.
     db.$queryRaw<{ kind: DailyKind; day: string; rows: number }[]>`
       SELECT "kind"::text AS "kind", "day", COUNT(*)::int AS "rows"
       FROM "ConnectRecord"
@@ -349,6 +376,11 @@ async function readCoverage(timezone: string, sales: boolean) {
       SELECT 'SU_VISIT', "day", COUNT(*)::int
       FROM "ConnectRecord"
       WHERE "kind" = 'SU_VISIT' AND "data"->>'factDay' IS NOT NULL
+      GROUP BY 2
+      UNION ALL
+      SELECT 'SU_VISIT_TIME', "day", COALESCE(SUM(("data"->>'count')::int), 0)::int
+      FROM "ConnectRecord"
+      WHERE "kind" = 'SU_VISIT_TIME'
       GROUP BY 2`,
     db.connectRecord.groupBy({ by: ["month"], where: { kind: "ROUTE" }, _max: { day: true } }),
     db.connectSource.findMany({ select: { kind: true, exportDay: true } }),
@@ -588,6 +620,9 @@ export async function lastImports(take = 8) {
 
 export type ImportResult = {
   name: string;
+  // The file was not loaded: no sheet of it was known by its columns, or it is the samples file
+  // as it was downloaded. The other files of the upload are loaded all the same.
+  problem?: "unknown" | "sample";
   sheets: {
     kind: ConnectKind;
     created: number;
@@ -615,21 +650,27 @@ const linesOf = (row: ParsedRow) =>
   row.kind === "SALE" && "skus" in row.record ? Object.keys(row.record.skus).length : 1;
 
 // What an upload says about a sheet: «файл за 1 авг. – 7 нояб., 5 строк тестовых точек не учтено».
-function coverage(rows: ParsedRow[]) {
-  const days = rows
+function coverage(sheet: ParsedSheet) {
+  const days = sheet.rows
     .map((r) => r.record.day)
     .filter(Boolean)
     .sort();
   return {
     from: days[0] ?? null,
     to: days.at(-1) ?? null,
-    test: rows
-      .filter((r) => isTestStore(r.record.storeName, r.record.storeCode))
-      .reduce((count, r) => count + linesOf(r), 0),
+    // The visit times come without their test stores (left out and counted while reading).
+    test:
+      (sheet.test ?? 0) +
+      sheet.rows
+        .filter((r) => isTestStore(r.record.storeName, r.record.storeCode))
+        .reduce((count, r) => count + linesOf(r), 0),
   };
 }
 
-// Uploads exports: rows with an ID already in the base are updated, new ones are added.
+// Uploads exports: rows with an ID already in the base are updated, new ones are added. A file
+// that cannot be loaded — no sheet of it is known by its columns, or it is the samples file as
+// downloaded — does not stop the others: it comes back in the results with its `problem`. Only
+// when no file at all can be loaded is that the error of the whole upload.
 export async function importConnectFiles(
   actor: Actor,
   files: { name: string; buffer: Buffer }[],
@@ -638,16 +679,20 @@ export async function importConnectFiles(
   if (!files.length) throw new ConnectError("empty");
   if (files.some((f) => f.buffer.length > MAX_FILE)) throw new ConnectError("tooBig");
   const parsed = [];
-  for (const file of files) {
+  // By the file's place among the chosen ones (two files may have one name).
+  const outcome: ImportResult[] = [];
+  for (const [index, file] of files.entries()) {
     const sheets = await parseWorkbook(file.buffer, { name: file.name }).catch(() => []);
-    if (!sheets.length) throw new ConnectError("unknown");
+    if (!sheets.length) outcome[index] = { name: file.name, problem: "unknown", sheets: [] };
     // The samples file as it was downloaded (modules/connect/samples.ts): none of its rows is the
     // person's own, so nothing is loaded and nothing is replaced.
-    if (sheets.some((s) => s.samples) && sheets.every((s) => !s.rows.length))
-      throw new ConnectError("sample");
+    else if (sheets.some((s) => s.samples) && sheets.every((s) => !s.rows.length))
+      outcome[index] = { name: file.name, problem: "sample", sheets: [] };
     // Own rows put into the samples file: the sheets left as they were are passed over.
-    parsed.push({ ...file, sheets: sheets.filter((s) => s.rows.length || !s.samples) });
+    else parsed.push({ ...file, index, sheets: sheets.filter((s) => s.rows.length || !s.samples) });
   }
+  if (!parsed.length)
+    throw new ConnectError(outcome.some((o) => o.problem === "unknown") ? "unknown" : "sample");
   const results: ImportResult[] = [];
   for (const file of parsed) {
     const log = await db.connectImport.create({
@@ -668,7 +713,7 @@ export async function importConnectFiles(
         ...counts,
         skipped: sheet.skipped,
         samples: sheet.samples ?? 0,
-        ...coverage(sheet.rows),
+        ...coverage(sheet),
       });
     }
     await db.connectImport.update({
@@ -680,7 +725,7 @@ export async function importConnectFiles(
         kept: sheets.reduce((a, s) => a + s.kept, 0),
       },
     });
-    results.push({ name: file.name, sheets });
+    results.push((outcome[file.index] = { name: file.name, sheets }));
     // The data is saved; the file itself is kept as the sample of its kinds. Not being able to
     // keep it (no room on the disk, the folder cannot be written) does not undo the upload.
     await keepAsSource(actor.id, file, sheets).catch((error) =>
@@ -700,7 +745,8 @@ export async function importConnectFiles(
       .slice(0, 200),
     details: results,
   });
-  return results;
+  // In the order the files were chosen, the ones not loaded among them.
+  return outcome;
 }
 
 // Keeps the file for the kinds it wrote rows of: not for a sheet without rows of its own, and
@@ -867,6 +913,56 @@ async function replaceRoutes(rows: ParsedRow[], importId: string) {
 const SALES_CHUNK = 5000;
 const SALES_SAVE_TIMEOUT = 10 * 60_000;
 
+// Rows written by the database from one JSON text per chunk: createMany took half a minute and
+// over a gigabyte for a sales report's rows, this takes seconds. The columns are the record's
+// own fields (see recordFields); the row's ID is the database's random one instead of a cuid.
+async function insertRecords(
+  tx: Prisma.TransactionClient,
+  kind: "SALE" | "SU_VISIT_TIME",
+  records: ParsedRow["record"][],
+  importId: string,
+) {
+  const now = new Date();
+  for (let i = 0; i < records.length; i += SALES_CHUNK)
+    await tx.$executeRaw`
+      INSERT INTO "ConnectRecord"
+        ("id", "kind", "externalId", "storeCode", "storeName", "city", "channel", "day",
+         "month", "person", "data", "importId", "updatedAt")
+      SELECT gen_random_uuid()::text, ${kind}::"ConnectKind", r->>'id', r->>'storeCode',
+             r->>'storeName', r->>'city', r->>'channel', r->>'day', r->>'month', r->>'person', r,
+             ${importId}, ${now}
+      FROM jsonb_array_elements(${JSON.stringify(records.slice(i, i + SALES_CHUNK))}::jsonb) r`;
+}
+
+// The report of visit times replaces the visits of its days (first to last), like the visit
+// detail and the sales. A row is written per person and day, with the day's clients and times
+// inside (VisitTimeDayRecord); what was created and replaced is counted in visits, as the report
+// has them.
+async function replaceVisitTimes(rows: ParsedRow[], importId: string) {
+  const visits = collectVisitTimes();
+  for (const row of rows) if (row.kind === "SU_VISIT_TIME") visits.add(row.record);
+  const records = visits.days();
+  const days = records.map((r) => r.day).sort();
+  const from = days[0];
+  const to = days.at(-1);
+  if (!from || !to) return { created: 0, updated: 0, kept: 0, newer: null, replaced: 0 };
+  const removed = await db.$transaction(
+    async (tx) => {
+      const [gone] = await tx.$queryRaw<{ visits: number }[]>`
+        SELECT COALESCE(SUM(("data"->>'count')::int), 0)::int AS "visits"
+        FROM "ConnectRecord"
+        WHERE "kind" = 'SU_VISIT_TIME' AND "day" >= ${from} AND "day" <= ${to}`;
+      await tx.connectRecord.deleteMany({
+        where: { kind: "SU_VISIT_TIME", day: { gte: from, lte: to } },
+      });
+      await insertRecords(tx, "SU_VISIT_TIME", records, importId);
+      return gone?.visits ?? 0;
+    },
+    { maxWait: 15_000, timeout: SALES_SAVE_TIMEOUT },
+  );
+  return { created: visits.visits, updated: 0, kept: 0, newer: null, replaced: removed };
+}
+
 async function replaceSales(rows: ParsedRow[], importId: string) {
   const sales = collectSales();
   for (const row of rows) if (row.kind === "SALE") sales.add(row.record);
@@ -879,7 +975,6 @@ async function replaceSales(rows: ParsedRow[], importId: string) {
     if (day > to) to = day;
   }
   const days = { gte: from, lte: to };
-  const now = new Date();
   // A sales report of three months is over a hundred thousand store-days: one transaction (the
   // old days are gone only when the new ones are in), given the time it may take instead of the
   // default five seconds. The rows stored before 23.11.2026 (one per line) go the same way.
@@ -887,18 +982,7 @@ async function replaceSales(rows: ParsedRow[], importId: string) {
     async (tx) => {
       const gone = await saleLineCount(tx, days.gte, days.lte);
       await tx.connectRecord.deleteMany({ where: { kind: "SALE", day: days } });
-      // Written by the database from one JSON text per chunk: createMany took half a minute and
-      // over a gigabyte for these rows, this takes seconds. The columns are the record's own
-      // fields (see recordFields); the row's ID is the database's random one instead of a cuid.
-      for (let i = 0; i < records.length; i += SALES_CHUNK)
-        await tx.$executeRaw`
-          INSERT INTO "ConnectRecord"
-            ("id", "kind", "externalId", "storeCode", "storeName", "city", "channel", "day",
-             "month", "data", "importId", "updatedAt")
-          SELECT gen_random_uuid()::text, 'SALE'::"ConnectKind", r->>'id', r->>'storeCode',
-                 r->>'storeName', r->>'city', r->>'channel', r->>'day', r->>'month', r,
-                 ${importId}, ${now}
-          FROM jsonb_array_elements(${JSON.stringify(records.slice(i, i + SALES_CHUNK))}::jsonb) r`;
+      await insertRecords(tx, "SALE", records, importId);
       return gone;
     },
     { maxWait: 15_000, timeout: SALES_SAVE_TIMEOUT },
@@ -910,6 +994,7 @@ async function saveRows(kind: ConnectKind, rows: ParsedRow[], importId: string) 
   if (kind === "SU_VISIT") return replaceSmartUpVisits(rows, importId);
   if (kind === "SU_POSITION" || kind === "CLIENT") return replaceAll(kind, rows, importId);
   if (kind === "SALE") return replaceSales(rows, importId);
+  if (kind === "SU_VISIT_TIME") return replaceVisitTimes(rows, importId);
   if (kind === "ROUTE") return replaceRoutes(rows, importId);
   // BDM audits were saved as Market Visits before 23.11.2026: an audit takes its row from there.
   if (kind === "AUDIT")

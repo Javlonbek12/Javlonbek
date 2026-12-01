@@ -244,5 +244,83 @@ describe("which period to export now", () => {
     expect(periodRuleText("AUDIT")).toBe(periodRuleText("VISIT"));
     expect(periodRuleText("ROUTE")).toContain("Текущий месяц");
     expect(periodRuleText("CLIENT")).toContain("Период не выбирается");
+    expect(periodRuleText("SU_VISIT_TIME")).toBe(periodRuleText("SALE"));
+  });
+
+  it("the visit times are taken by days, like the visit detail", () => {
+    const coverage = coverageOf(
+      { SU_VISIT_TIME: dayRows("2026-11-02", "2026-11-24", 3000, [7]) },
+      { routeMonths: { "2026-11": "2026-11-30" } },
+    );
+    const advice = uploadAdvice(coverage, TODAY).SU_VISIT_TIME;
+    expect(advice).toMatchObject({
+      rule: "days",
+      status: "due",
+      take: { type: "range", from: "2026-11-24", to: "2026-11-30" },
+      optional: false,
+    });
+    expect(main(advice, TODAY)).toBe("Возьмите с 24 ноября по 30 ноября.");
+    const fresh = coverageOf(
+      { SU_VISIT_TIME: dayRows("2026-11-02", "2026-11-30", 3000, [7]) },
+      { routeMonths: { "2026-11": "2026-11-30" } },
+    );
+    expect(uploadAdvice(fresh, TODAY).SU_VISIT_TIME).toMatchObject({
+      status: "fresh",
+      next: "2026-11-30",
+    });
+  });
+
+  it("of the two reports about the visits only the one in use is asked for", () => {
+    const routeMonths = { "2026-11": "2026-11-30" };
+    const times = { SU_VISIT_TIME: dayRows("2026-11-02", "2026-11-30", 3000, [7]) };
+    const detail = { SU_VISIT: dayRows("2026-11-02", "2026-11-30") };
+    const bot = { VISIT: dayRows("2026-11-02", "2026-11-30") };
+    const optional = (coverage: Parameters<typeof uploadAdvice>[0]) => {
+      const advice = uploadAdvice(coverage, TODAY);
+      return (["SU_VISIT_TIME", "SU_VISIT", "SU_PERSON"] as const).filter(
+        (kind) => advice[kind].optional,
+      );
+    };
+    // The route analysis with the visit times: the detail and its sheet of totals are not needed.
+    const working = coverageOf({ ...times, ...bot }, { routeMonths });
+    expect(optional(working)).toEqual(["SU_VISIT", "SU_PERSON"]);
+    const text = adviceText(uploadAdvice(working, TODAY).SU_VISIT, TODAY);
+    expect(text.main).toBe(
+      "Загружать не обязательно: план и факт визитов берутся из «Анализа маршрута», а их время — из отчёта «Визиты Smart Up (время визитов)».",
+    );
+    // The period is still there for whoever loads it all the same.
+    expect(text.notes[0]).toBe(
+      "Если всё же загружаете, период такой. Возьмите с 2 ноября по 30 ноября.",
+    );
+    expect(main(uploadAdvice(working, TODAY).SU_PERSON, TODAY)).toContain(
+      "Загружать не обязательно",
+    );
+    // The route analysis alone: the times are what is missing, the detail would only do too.
+    expect(optional(coverageOf(bot, { routeMonths }))).toEqual(["SU_VISIT", "SU_PERSON"]);
+    // The visit detail in use: the visit-time report is the one not needed.
+    const detailed = coverageOf({ ...detail, ...bot }, { routeMonths });
+    expect(optional(detailed)).toEqual(["SU_VISIT_TIME"]);
+    expect(main(uploadAdvice(detailed, TODAY).SU_VISIT_TIME, TODAY)).toBe(
+      "Загружать не обязательно: время визитов уже есть в детализации визитов. Этот отчёт нужен, когда вместо детализации загружают «Анализ маршрута».",
+    );
+    // Both loaded: the one that reaches the later day is in use; the same day — the detail.
+    expect(optional(coverageOf({ ...detail, ...times }, { routeMonths }))).toEqual([
+      "SU_VISIT_TIME",
+    ]);
+    const older = { SU_VISIT: dayRows("2026-10-01", "2026-10-30") };
+    expect(optional(coverageOf({ ...older, ...times }, { routeMonths }))).toEqual([
+      "SU_VISIT",
+      "SU_PERSON",
+    ]);
+    // Nothing of Smart Up's visits yet: both are listed as usual, with the choice said.
+    const nothing = uploadAdvice(coverageOf(bot), TODAY);
+    expect(optional(coverageOf(bot))).toEqual([]);
+    for (const kind of ["SU_VISIT", "SU_VISIT_TIME"] as const) {
+      expect(nothing[kind]).toMatchObject({ status: "none", either: true });
+      expect(adviceText(nothing[kind], TODAY).notes.at(-1)).toBe(
+        "Визиты Smart Up нужны в одном из двух видов: «Анализ маршрута» вместе с отчётом о времени визитов — или детализация визитов.",
+      );
+    }
+    expect(nothing.OOS.either).toBe(false);
   });
 });

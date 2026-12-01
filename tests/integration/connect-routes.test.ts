@@ -316,6 +316,49 @@ const detail = () =>
     },
   ]);
 
+// Smart Up's «Конструктор отчётов» with the visits' times for the 9th–11th: TSM_TST_1's visits
+// to 900001 (the 9th at the times given) and TSM_TST_2's of the 9th; a rep's visit too.
+const visitTimes = (start: string, end: string) => {
+  const row = (staff: string, store: number, id: number, day: string, from: string, to: string) => [
+    "Тестоград",
+    staff,
+    staff,
+    store,
+    `Тест магазин ${store}`,
+    id,
+    day,
+    `${day} ${from}`,
+    `${day} ${to}`,
+    "Display M (TEST-0001)",
+    null,
+  ];
+  return book([
+    {
+      name: "Конструктор отчётов",
+      rows: [
+        [
+          "Организация",
+          "Рабочая зона",
+          "Штат",
+          "ИД клиента",
+          "Клиент",
+          "Визит (ИД)",
+          "Дата визита",
+          "Начало визита",
+          "Конец визита",
+          "ХЮ:Тип оборудования 1 |Backwall / POG",
+          "Реализовано",
+        ],
+        row("TSM_TST_1", 900001, 620001, "09.11.2026", start, end),
+        row("TSM_TST_1", 900001, 620002, "11.11.2026", "10:00:00", "10:10:00"),
+        row("TSM_TST_2", 900003, 620003, "09.11.2026", "09:00:00", "09:05:00"),
+        row("DR_TST_1", 900001, 620004, "09.11.2026", "13:00:00", "13:06:00"),
+        [...Array.from({ length: 10 }, () => "ИТОГО"), 0],
+      ],
+    },
+  ]);
+};
+
 async function setup() {
   const owner = await withAccess(await createTestUser("OWNER"));
   await importConnectFiles(owner, [
@@ -706,7 +749,11 @@ describe("Connect: routes and discipline", () => {
   it("takes the TSMs' visits from the routes when no visit detail is loaded", async () => {
     await setup();
     const report = await buildConnectReport(query({ view: "exec" }), TODAY);
-    expect(report.exec!.routes!.visitDays).toEqual(["2026-11-09", "2026-11-10", "2026-11-11"]);
+    expect(report.exec!.routes!.visitSource.days).toEqual([
+      "2026-11-09",
+      "2026-11-10",
+      "2026-11-11",
+    ]);
     const v = report.exec!.sections.visits;
     expect(v).toMatchObject({
       // TSM_TST_1: 900001 on the 9th–11th, 900002 on the 9th and 11th; TSM_TST_2: two visits.
@@ -736,13 +783,94 @@ describe("Connect: routes and discipline", () => {
     await importConnectFiles(owner, [{ name: "detail.xlsx", buffer: await detail() }]);
     const report = await buildConnectReport(query({ view: "exec" }), TODAY);
     // The 9th is the detail's (one visit); the 10th and 11th come from the routes.
-    expect(report.exec!.routes!.visitDays).toEqual(["2026-11-10", "2026-11-11"]);
+    expect(report.exec!.routes!.visitSource.days).toEqual(["2026-11-10", "2026-11-11"]);
     const v = report.exec!.sections.visits;
     expect(v).toMatchObject({ planned: 5, visited: 3, withConnect: 1, timed: 1, inTime: 0 });
     // 23:00 is long after the visit of 10:00–10:20.
     expect(v.status.notInTime).toBe(1);
     // The route analysis itself is not touched by it.
     expect(report.exec!.routes!.analysis.totals.TSM.planned).toBe(7);
+  });
+
+  it("gives the visits read from the routes their times from the visit-time report", async () => {
+    const owner = await setup();
+    // Before: nothing to check the bot's records against.
+    const before = await buildConnectReport(query({ view: "exec" }), TODAY);
+    expect(before.exec!.routes!.visitSource).toEqual({
+      days: ["2026-11-09", "2026-11-10", "2026-11-11"],
+      made: 4,
+      timed: 0,
+      noTimeDays: ["2026-11-09", "2026-11-10", "2026-11-11"],
+    });
+    // The visit of the 9th was late in the evening, when the questionnaire and the check were made.
+    await importConnectFiles(owner, [
+      { name: "times.xlsx", buffer: await visitTimes("22:50:10", "23:05:40") },
+    ]);
+    const report = await buildConnectReport(query({ view: "exec" }), TODAY);
+    // Four made visits on the routes; TSM_TST_2's visit of the 10th is not in the report.
+    expect(report.exec!.routes!.visitSource).toEqual({
+      days: ["2026-11-09", "2026-11-10", "2026-11-11"],
+      made: 4,
+      timed: 3,
+      // The report has nobody's visit of the 10th: that day is named as one without times.
+      noTimeDays: ["2026-11-10"],
+    });
+    const v = report.exec!.sections.visits;
+    expect(v).toMatchObject({
+      // Plan and fact are the routes', as before.
+      planned: 7,
+      visited: 4,
+      notVisited: 3,
+      withConnect: 1,
+      // 23:00 and 23:10 are within 22:50–23:05 and its 15 minutes.
+      timed: 1,
+      inTime: 1,
+      inTimeRate: 100,
+      allGood: 1,
+    });
+    expect(v.status.notInTime).toBe(0);
+    // An executor: their own visits only, and the times next to each visit to look at.
+    const tsm = await buildConnectReport(query({ view: "executor", person: "TSM_TST_1" }), TODAY);
+    expect(tsm.executor!.routes!.visitSource).toMatchObject({ made: 2, timed: 2 });
+    expect(tsm.executor!.row).toMatchObject({ withConnect: 1, timed: 1, inTime: 1 });
+    expect(tsm.executor!.detail.attention.map((a) => [a.day, a.smartUp, a.issues])).toEqual([
+      ["2026-11-11", "10:00–10:10", ["noMv", "noOos"]],
+    ]);
+    const other = await buildConnectReport(query({ view: "executor", person: "TSM_TST_2" }), TODAY);
+    expect(other.executor!.routes!.visitSource).toMatchObject({ made: 2, timed: 1 });
+    expect(other.executor!.detail.attention.map((a) => [a.day, a.smartUp])).toEqual([
+      ["2026-11-10", null],
+      ["2026-11-09", "09:00–09:05"],
+    ]);
+
+    // A later export says the visit of the 9th was in the morning: the records were not made
+    // during it.
+    await importConnectFiles(owner, [
+      { name: "times-2.xlsx", buffer: await visitTimes("10:00:00", "10:20:00") },
+    ]);
+    const late = (await buildConnectReport(query({ view: "exec" }), TODAY)).exec!.sections.visits;
+    expect(late).toMatchObject({ withConnect: 1, timed: 1, inTime: 0, allGood: 0 });
+    expect(late.status.notInTime).toBe(1);
+  });
+
+  it("a day's visit detail wins over the visit-time report", async () => {
+    const owner = await setup();
+    await importConnectFiles(owner, [
+      { name: "detail.xlsx", buffer: await detail() },
+      { name: "times.xlsx", buffer: await visitTimes("22:50:10", "23:05:40") },
+    ]);
+    const report = await buildConnectReport(query({ view: "exec" }), TODAY);
+    // The 9th is the detail's; of the routes' two made visits of the 10th and 11th one has a time.
+    expect(report.exec!.routes!.visitSource).toEqual({
+      days: ["2026-11-10", "2026-11-11"],
+      made: 2,
+      timed: 1,
+      noTimeDays: ["2026-11-10"],
+    });
+    const v = report.exec!.sections.visits;
+    // The detail's 10:00–10:20 is what the evening records are checked against.
+    expect(v).toMatchObject({ planned: 5, visited: 3, withConnect: 1, timed: 1, inTime: 0 });
+    expect(v.status.notInTime).toBe(1);
   });
 
   it("shows a manager their zones with the change, and the stores to act on", async () => {

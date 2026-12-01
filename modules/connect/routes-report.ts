@@ -14,6 +14,7 @@ import {
   type StaffFilter,
 } from "./routes";
 import { isOrder, isVisit, routeDays, staffKind } from "./route-codes";
+import type { RouteVisitSource } from "./route-visits";
 import {
   loadClients,
   loadHierarchy,
@@ -78,8 +79,9 @@ export type RoutesBlock = {
   // «Продажи по зонам»: the sales report next to the shown zones (null: no sales loaded for the
   // period).
   sales: ZoneSales | null;
-  // The days of the period whose Smart Up visits are read from the route analysis.
-  visitDays: string[];
+  // The days of the period whose Smart Up visits are read from the route analysis, and how
+  // those visits stand with their times (the note under the block's title).
+  visitSource: RouteVisitSource;
 };
 
 // The sales of the shown zones: each zone's route stores of the period, and the sums by rep and
@@ -147,7 +149,7 @@ export async function buildRoutesBlock(
     // With the chosen person.
     query: ConnectQuery;
     scope: Set<string> | null;
-    visitDays?: string[];
+    visitSource?: RouteVisitSource;
     // The owner's targets (the standard ones without them).
     targets?: RouteTargets;
   },
@@ -193,6 +195,6 @@ export async function buildRoutesBlock(
       query.view === "executor"
         ? (analysis.zones.find((z) => titleKey(z.zone) === titleKey(query.person!)) ?? null)
         : null,
-    visitDays: options.visitDays ?? [],
+    visitSource: options.visitSource ?? { days: [], made: 0, timed: 0, noTimeDays: [] },
   };
 }

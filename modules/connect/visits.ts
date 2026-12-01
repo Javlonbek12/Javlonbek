@@ -9,7 +9,6 @@ import {
   type SuVisitRecord,
   type VisitRecord,
 } from "./parse";
-import { isRouteVisit } from "./route-visits";
 import {
   checkOrders,
   indexSales,
@@ -29,8 +28,10 @@ import {
 
 export type VisitData = {
   suVisits: SuVisitRecord[];
-  // The days whose visits are read from the route analysis (no visit detail loaded for them).
+  // The days whose visits are read from the route analysis (no visit detail loaded for them),
+  // and those of them the visit-time report has visits on.
   routeDays?: string[];
+  routeTimeDays?: string[];
   mv: VisitRecord[];
   oos: OosRecord[];
   orders: OrderRecord[];
@@ -248,6 +249,26 @@ export function inVisitWindow(
   return t >= s - tolerance && t <= Math.max(s, f) + tolerance;
 }
 
+// Has the visit times to check a record against: a start and an end. A visit read from the
+// route analysis has them only when the visit-time report gave them; one of the visit detail
+// nearly always. Without them «во время визита» is not checked — neither yes nor no.
+export const hasTimes = (visit: Pick<SuVisitRecord, "start" | "finish">) =>
+  visit.start !== null && visit.finish !== null;
+
+// The visit's times: one stretch, or each of the person's visits to the store that day. A record
+// is «во время визита» when it falls in any of them: the hours between a morning visit and an
+// evening one are not a visit.
+const spansOf = (visit: SuVisitRecord): [string | null, string | null][] =>
+  visit.spans?.length ? visit.spans : [[visit.start, visit.finish]];
+
+// «10:15–10:21», or every visit of the day: «10:15–10:21, 16:02–16:10» (null: no start known).
+export const visitTimesText = (visit: SuVisitRecord) =>
+  visit.start
+    ? spansOf(visit)
+        .map(([start, finish]) => `${start}–${finish ?? "?"}`)
+        .join(", ")
+    : null;
+
 // --- One Smart Up visit -----------------------------------------------------------------------
 
 export const VISIT_ISSUES = ["noMv", "noOos", "notInTime", "otherEmployee"] as const;
@@ -277,9 +298,11 @@ export function checkVisit(
 ): VisitCheck {
   const closed =
     (mv ? storeStatus(mv.final) === "closed" : false) || CLOSED_COMMENT.test(visit.comment ?? "");
-  const window = (at: string) => inVisitWindow(at, visit.start, visit.finish, tolerance);
-  // A visit read from the route analysis has no times: the day is enough, nothing to check.
-  const timed = !isRouteVisit(visit);
+  const window = (at: string) =>
+    spansOf(visit).some(([start, finish]) => inVisitWindow(at, start, finish, tolerance));
+  // A visit without times (one read from the route analysis that the visit-time report has no
+  // row for, or has one whose time is not known): the day is enough, nothing to check.
+  const timed = hasTimes(visit);
   const mvInTime = mv && timed ? window(mv.final.at) : null;
   const oosInTime = oos && timed ? window(oos.final.at) : null;
   const byOther = (person: string | null) => !sameCode(personCode(person), visit.person);
@@ -355,8 +378,8 @@ const scopeTest = (scope: Scope) => {
 function visitCounts(checks: VisitCheck[]) {
   const planned = checks.filter((c) => c.visit.planned);
   const connected = planned.filter((c) => c.mv || c.oos);
-  // Those whose time can be checked (not the visits read from the route analysis).
-  const timed = connected.filter((c) => !isRouteVisit(c.visit));
+  // Those whose time can be checked: the visit has a start and an end.
+  const timed = connected.filter((c) => hasTimes(c.visit));
   const status = Object.fromEntries(
     (["ok", ...VISIT_ISSUES] as VisitStatus[]).map((s) => [
       s,
@@ -809,7 +832,7 @@ export function tsmDetail(a: Analysis, code: string) {
       store: c.visit.storeName,
       storeCode: c.visit.storeCode,
       day: c.visit.factDay!,
-      smartUp: c.visit.start ? `${c.visit.start}–${c.visit.finish ?? "?"}` : null,
+      smartUp: visitTimesText(c.visit),
       mvAt: c.mv ? timeOf(c.mv.final.at) : null,
       oosAt: c.oos ? timeOf(c.oos.final.at) : null,
       issues: c.issues,

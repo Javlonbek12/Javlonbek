@@ -3243,6 +3243,7 @@ export const en: Dictionary = {
       PAYMENT: "ISM payment requests",
       VISIT: "Market Visit (visit questionnaires)",
       SU_VISIT: "Smart Up visits (detail)",
+      SU_VISIT_TIME: "Smart Up visits (visit times)",
       SU_PERSON: "Smart Up employees (totals per TSM)",
       ROUTE: "Smart Up route analysis (TSM and DR visits by day)",
       CLIENT: "Smart Up clients (store base)",
@@ -3259,7 +3260,9 @@ export const en: Dictionary = {
       fileOne: "Connect sample",
       what: {
         SU_VISIT:
-          "Every planned and made TSM visit: the store, the plan day, the day and time of the visit. Plan, visited and unplanned visits are counted from them.",
+          "Every planned and made TSM visit: the store, the plan day, the day and time of the visit. Plan, visited and unplanned visits are counted from them. Not needed when the route analysis and the visit-time report are loaded.",
+        SU_VISIT_TIME:
+          "Every made visit with its start and end — the TSMs' and the sales reps'. It works together with the route analysis: the plan and the fact of the visits come from the route, their times from this report, and «during the visit» is checked against them.",
         SU_PERSON:
           "Smart Up totals per employee. Only the TSM's name and zone are taken — the numbers are counted from the visit detail.",
         VISIT:
@@ -3280,6 +3283,7 @@ export const en: Dictionary = {
       },
       source: {
         SU_VISIT: "Smart Up — the visits report, detail (a row is a visit).",
+        SU_VISIT_TIME: "Smart Up — «Конструктор отчётов»: visits with their start and end.",
         SU_PERSON: "Smart Up — the visits report, totals per employee.",
         VISIT: "Connect bot — the “Market Visit” export.",
         OOS: "Connect bot — the “OOS check” export.",
@@ -3336,11 +3340,17 @@ export const en: Dictionary = {
       loadedAt: "uploaded {date}",
       link: "Upload data",
       title: "Upload Connect and Smart Up data",
-      hint: "Choose one or more Excel files: the combined workbook with every sheet or separate exports. Each sheet is recognised by its columns, its name doesn't matter. Connect bot rows with the same ID are updated, new ones are added. The Smart Up detail replaces the visits of its days, the employee file the whole hierarchy, the sales report the sales of its days, the route analysis its month, the Smart Up client base all the stores.",
+      hint: "Choose one or more Excel files: the combined workbook with every sheet or separate exports. Each sheet is recognised by its columns, its name doesn't matter. Connect bot rows with the same ID are updated, new ones are added. The Smart Up detail and the visit-time report replace the visits of their days, the employee file the whole hierarchy, the sales report the sales of its days, the route analysis its month, the Smart Up client base all the stores. A file that is not recognised does not stop the others: it is named in the result.",
       files: "Excel files",
       submit: "Upload",
       back: "Back to analytics",
       done: "Uploaded.",
+      donePartly: "Uploaded. Files not loaded: {count} — they are named below.",
+      notLoaded: "{file} — not loaded: {why}.",
+      problems: {
+        unknown: "no sheet was recognised by its columns",
+        sample: "it is the samples file, with made-up rows only",
+      },
       result: "{file} — {kind}: {created} new, {updated} updated",
       resultSmartUp: "{file} — {kind}: {created} rows",
       replaced: "data for {range} replaced",
@@ -3427,6 +3437,7 @@ export const en: Dictionary = {
       both: "MV and OOS",
       inTime: "During the visit",
       inTimeNote: "of the visits with Connect",
+      inTimePartNote: "of the {timed} visits with a known time ({connected} with Connect in all)",
       otherEmployee: "Another employee",
       closed: "Store closed",
       mvWithoutVisit: "Market Visit without a Smart Up visit",
@@ -3651,7 +3662,15 @@ export const en: Dictionary = {
       staffLabel: "Whose routes",
       staff: { all: "All", TSM: "TSM", DR: "DR" },
       visitsFromRoutes:
-        "There is no Smart Up visit detail for {days}: the TSMs' visits in «Visits (Smart Up) and Connect Bot» are taken from the route analysis. It has no visit times, so «during the visit» is not checked for them.",
+        "There is no Smart Up visit detail for {days}: the TSMs' visits in «Visits (Smart Up) and Connect Bot» are taken from the route analysis. It has no visit times and the visit-time report is not loaded for these days, so «during the visit» is not checked for them.",
+      visitsFromRoutesOnly:
+        "There is no Smart Up visit detail for {days}: the TSMs' visits in «Visits (Smart Up) and Connect Bot» are taken from the route analysis.",
+      visitsTimed:
+        "The TSMs' visits of {days} in «Visits (Smart Up) and Connect Bot» are taken from the route analysis and their times from the visit-time report: it had a time for {timed} of the {made} visits made; for the other {rest} «during the visit» is not checked.",
+      visitsTimedAll:
+        "The TSMs' visits of {days} in «Visits (Smart Up) and Connect Bot» are taken from the route analysis and their times from the visit-time report: it had a time for every visit made ({made}).",
+      visitsNoTimeDays: "There is no visit-time report for {days}.",
+      visitsNoTimeSpan: "{days} ({count} days)",
       noTimes: "no visit time — not checked",
       none: "No routes of this group in the period.",
       pp: "pp",
@@ -4214,6 +4233,7 @@ export const en: Dictionary = {
       fresh: "up to date",
       due: "time to update",
       none: "not loaded",
+      optional: "not needed",
       mismatch: "dates do not match",
     },
     list: {
@@ -4291,6 +4311,17 @@ export const en: Dictionary = {
         person:
           "This is the totals sheet of the same visits report as the detail: upload them as one workbook.",
       },
+      optional: {
+        SU_VISIT:
+          "No need to upload it: the plan and the fact of the visits come from the “Route analysis” and their times from the “Smart Up visits (visit times)” report.",
+        SU_PERSON:
+          "No need to upload it: it is a sheet of the same report as the visit detail. Without it the names come from the Connect bot's exports and the zones from the “Route analysis”.",
+        SU_VISIT_TIME:
+          "No need to upload it: the visit detail already has the visit times. This report is for those who upload the “Route analysis” instead of the detail.",
+        still: "If you upload it all the same, this is the period. {period}",
+      },
+      either:
+        "Smart Up's visits are needed in one of two forms: the “Route analysis” together with the visit-time report — or the visit detail.",
     },
     dates: {
       title: "Do the dates match",
@@ -4314,6 +4345,8 @@ export const en: Dictionary = {
       head: "Loaded from {loaded}. Already there from {from}: {against}.",
       viaRoute:
         "For now the visits of these days are taken from the “Route analysis”: it has no visit time, so “during the visit” is not checked.",
+      timesNeedRoute:
+        "The visit-time report counts no visits by itself: the plan and the fact come from the “Route analysis”.",
       none: {
         title: "{kind}: not loaded",
         detail: "None of these data at all. Already there for {range}: {against}.",
@@ -4357,6 +4390,10 @@ export const en: Dictionary = {
         monthSoFar: "“Route analysis” for {month} — from its first day to {to}.",
         export: "{kind} — a fresh export.",
         whole: "{kind} — all the rows, there is no period to choose.",
+        visitTimes:
+          "{times} — for {range}. “{detail}” for the same days will do as well: it has both the visits and their times.",
+        visits:
+          "The “Route analysis” of these months and “{times}” for {range} — or “{detail}” for {range}.",
       },
     },
     notice: {

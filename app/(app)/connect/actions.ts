@@ -13,6 +13,7 @@ import {
   saveConnectHowTo,
   saveConnectRules,
 } from "@/modules/connect/service";
+import { lineName, problemLine } from "@/modules/connect/upload-lines";
 import { requireUser } from "@/modules/core/auth/current-user";
 
 export type ConnectUploadResult = { lines: string[]; error: string | null };
@@ -20,7 +21,10 @@ export type ConnectUploadResult = { lines: string[]; error: string | null };
 // Uploads one export (the page sends the chosen files one by one, so several big files never
 // hit the request size limit together). Returns the result lines for the upload page:
 // file|kind|created|updated|skipped|kept|newer|from|to|test|replaced|samples (replaced: Smart Up
-// visits, positions and sales; samples: rows of the samples file that were not loaded).
+// visits, positions and sales; samples: rows of the samples file that were not loaded), and
+// file|!problem for a file that was not loaded next to ones that were (upload-lines.ts). A file
+// that cannot be loaded and comes alone is the error of the request: the form goes on with the
+// next file.
 export async function importConnectFileAction(form: FormData): Promise<ConnectUploadResult> {
   const actor = await requireUser();
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
@@ -35,22 +39,24 @@ export async function importConnectFileAction(form: FormData): Promise<ConnectUp
     return {
       error: null,
       lines: results.flatMap((r) =>
-        r.sheets.map((s) =>
-          [
-            r.name,
-            s.kind,
-            s.created,
-            s.updated,
-            s.skipped,
-            s.kept,
-            s.newer ?? "",
-            s.from ?? "",
-            s.to ?? "",
-            s.test,
-            s.replaced ?? "",
-            s.samples,
-          ].join("|"),
-        ),
+        r.problem
+          ? [problemLine(r.name, r.problem)]
+          : r.sheets.map((s) =>
+              [
+                lineName(r.name),
+                s.kind,
+                s.created,
+                s.updated,
+                s.skipped,
+                s.kept,
+                s.newer ?? "",
+                s.from ?? "",
+                s.to ?? "",
+                s.test,
+                s.replaced ?? "",
+                s.samples,
+              ].join("|"),
+            ),
       ),
     };
   } catch (error) {

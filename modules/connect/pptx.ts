@@ -7,7 +7,14 @@ import { plural } from "@/modules/reports/format";
 import { orderStage, type IsmBlock } from "./analytics";
 import { flattenTree, type TreeNode } from "./hierarchy";
 import { localizeData } from "./localize";
-import { formatMoney, formatNumber, monthsLabel, periodLabel, type ConnectReport } from "./report";
+import {
+  formatMoney,
+  formatNumber,
+  inTimeNote,
+  monthsLabel,
+  periodLabel,
+  type ConnectReport,
+} from "./report";
 import {
   MV_RESULTS,
   NO_VISITS_REGION,
@@ -317,7 +324,7 @@ export async function connectPptx(report: ConnectReport, today: string): Promise
         {
           label: t("connect.visits.inTime"),
           value: v.timed ? `${v.inTimeRate}%` : "—",
-          note: t("connect.visits.inTimeNote"),
+          note: inTimeNote(v),
         },
         {
           label: t("connect.visits.otherEmployee"),

@@ -174,6 +174,84 @@ describe("«Что загружать»", () => {
     expect(within(visits).getByText("Возьмите с 1 ноября по 30 ноября.")).toBeInTheDocument();
     expect(visits).toHaveTextContent("Сейчас загружено: ничего");
   });
+
+  it("with the route analysis and the visit times the detail is «не обязательно»", () => {
+    const field = dayRows("2026-11-02", "2026-11-30", 1000);
+    const coverage = coverageOf(
+      {
+        SU_VISIT_TIME: dayRows("2026-11-02", "2026-11-30", 3000, [7]),
+        VISIT: field,
+        OOS: field,
+        ORDER: dayRows("2026-11-02", "2026-11-30", 150),
+      },
+      {
+        routeMonths: { "2026-11": "2026-11-30" },
+        kinds: { CLIENT: loadedOn("2026-11-30"), SU_POSITION: loadedOn("2026-11-30") },
+      },
+    );
+    // Nothing about the visit detail in the card: everything matches.
+    const card = render(
+      <DatesCard
+        gaps={findGaps(coverage, TODAY)}
+        matched={matchedThrough(coverage, TODAY)}
+        today={TODAY}
+        empty={false}
+      />,
+    );
+    expect(screen.getByText("Все данные сходятся по датам — по 30 ноября.")).toBeInTheDocument();
+    card.unmount();
+    render(guide(coverage, { loaded: new Map(), uploaders: new Map() }));
+    // The team's own two reports about the visits come first on the list.
+    expect(
+      screen
+        .getAllByRole("heading", { level: 4 })
+        .slice(0, 3)
+        .map((h) => h.textContent),
+    ).toEqual([
+      "Анализ маршрута Smart Up (визиты TSM и DR по дням)",
+      "Визиты Smart Up (время визитов)",
+      "Визиты Smart Up (детализация)",
+    ]);
+    const times = block("Визиты Smart Up (время визитов)");
+    expect(within(times).getByText("актуально")).toBeInTheDocument();
+    expect(times).toHaveTextContent("Откуда: Smart Up — «Конструктор отчётов»");
+    expect(times).toHaveTextContent("При загрузке: заменяет данные за дни файла");
+    expect(
+      within(times).getByRole("link", { name: /Скачать образец с колонками: Визиты Smart Up/ }),
+    ).toHaveAttribute("href", "/api/connect/samples?kind=SU_VISIT_TIME");
+    // The detail and its sheet of totals: not needed, said without an alarm, the period kept.
+    const detail = block("Визиты Smart Up (детализация)");
+    expect(within(detail).getByText("не обязательно")).toBeInTheDocument();
+    expect(within(detail).queryByText("не загружено")).not.toBeInTheDocument();
+    expect(detail).toHaveTextContent("Загружать не обязательно: план и факт визитов берутся");
+    expect(detail).toHaveTextContent("Если всё же загружаете, период такой. Возьмите с 2 ноября");
+    expect(
+      within(block("Сотрудники Smart Up (итоги по ТСМ)")).getByText("не обязательно"),
+    ).toBeInTheDocument();
+  });
+
+  it("the times missing for some days are named at the report, not at the detail", () => {
+    const field = dayRows("2026-11-02", "2026-11-30", 1000);
+    const coverage = coverageOf(
+      {
+        SU_VISIT_TIME: dayRows("2026-11-02", "2026-11-21", 3000, [7]),
+        VISIT: field,
+        OOS: field,
+        ORDER: dayRows("2026-11-02", "2026-11-30", 150),
+      },
+      { routeMonths: { "2026-11": "2026-11-30" } },
+    );
+    render(guide(coverage, { loaded: new Map(), uploaders: new Map() }));
+    const times = block("Визиты Smart Up (время визитов)");
+    expect(within(times).getByText("не сходится по датам")).toBeInTheDocument();
+    expect(times).toHaveTextContent(
+      "Не сходится по датам: Визиты Smart Up (время визитов): нет за 23–30 ноября",
+    );
+    expect(within(times).getByText("Возьмите с 21 ноября по 30 ноября.")).toBeInTheDocument();
+    expect(
+      within(block("Визиты Smart Up (детализация)")).getByText("не обязательно"),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("the notice of the analytics page", () => {

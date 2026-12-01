@@ -6,16 +6,19 @@ import type { ConnectKind } from "@/lib/generated/prisma/enums";
 // access: upload-advice.ts says which period to export now, date-gaps.ts finds the days one kind
 // has and another one it is counted with has not. Rules of 01.12.2026, see docs/DECISIONS.md.
 
-// The kinds in the order the upload page lists them, by where the file comes from.
+// The kinds in the order the upload page lists them, by where the file comes from. Smart Up's
+// visits first as this team exports them — the route analysis (plan and fact) and the visit
+// times — then the visit detail, which gives both at once and is the other way to have them.
 export const KIND_GROUPS = {
-  smartup: ["SU_VISIT", "SU_PERSON", "ROUTE", "SALE", "CLIENT", "SU_POSITION"],
+  smartup: ["ROUTE", "SU_VISIT_TIME", "SU_VISIT", "SU_PERSON", "SALE", "CLIENT", "SU_POSITION"],
   bot: ["VISIT", "OOS", "ORDER", "PAYMENT", "ISM_CHECK", "AUDIT"],
 } as const satisfies Record<"smartup" | "bot", ConnectKind[]>;
 export type KindSource = keyof typeof KIND_GROUPS;
 export const UPLOAD_KINDS: ConnectKind[] = [...KIND_GROUPS.smartup, ...KIND_GROUPS.bot];
 
 // How the period of an export is chosen, from what saveRows (service.ts) does with the kind:
-// - days:    the upload replaces the days of the file, first to last (visit detail, sales);
+// - days:    the upload replaces the days of the file, first to last (visit detail, visit
+//            times, sales);
 // - records: rows are added and updated by ID, and there are rows on every working day;
 // - rare:    rows by ID too, but a day without a row is normal (requests are made in waves,
 //            audits a few a day): judged by when the export was made, not by its last row;
@@ -23,6 +26,7 @@ export const UPLOAD_KINDS: ConnectKind[] = [...KIND_GROUPS.smartup, ...KIND_GROU
 // - whole:   the upload is the whole table (client base, positions) or has no dates (people).
 export const PERIOD_RULE = {
   SU_VISIT: "days",
+  SU_VISIT_TIME: "days",
   SALE: "days",
   VISIT: "records",
   OOS: "records",
@@ -38,7 +42,7 @@ export const PERIOD_RULE = {
 export type PeriodRule = (typeof PERIOD_RULE)[ConnectKind];
 
 // The kinds with rows on every working day: compared day by day.
-export const DAILY_KINDS = ["SU_VISIT", "VISIT", "OOS", "ORDER", "SALE"] as const;
+export const DAILY_KINDS = ["SU_VISIT", "SU_VISIT_TIME", "VISIT", "OOS", "ORDER", "SALE"] as const;
 export type DailyKind = (typeof DAILY_KINDS)[number];
 export const isDaily = (kind: ConnectKind): kind is DailyKind =>
   (DAILY_KINDS as readonly ConnectKind[]).includes(kind);
@@ -67,7 +71,8 @@ export type KindLoaded = {
 
 export type ConnectCoverage = {
   kinds: Partial<Record<ConnectKind, KindLoaded>>;
-  // The daily kinds: day → rows (Smart Up visits: visits made; sales: store-days).
+  // The daily kinds: day → rows (Smart Up visits: visits made; visit times: visits; sales:
+  // store-days).
   days: Partial<Record<DailyKind, Record<string, number>>>;
   // The route analysis: month → the last day its export covers.
   routeMonths: Record<string, string>;
@@ -81,6 +86,24 @@ export const EMPTY_COVERAGE: ConnectCoverage = {
   routeMonths: {},
   legacySales: null,
 };
+
+// Where the times of the Smart Up visits come from now, which says which of the two reports
+// about visits is the one to keep fresh and which is only the other way to have the same:
+// - times:  the route analysis gives plan and fact, the visit-time report the times (the visit
+//           detail is not needed);
+// - detail: the visit detail gives everything (the visit-time report is not needed);
+// - null:   neither is loaded.
+// Both loaded: the one that reaches the later day; on the same day the detail, which wins on a
+// day both cover (loadVisitData).
+export function visitSource(coverage: ConnectCoverage): "times" | "detail" | null {
+  const of = (kind: ConnectKind) => {
+    const loaded = coverage.kinds[kind];
+    return loaded && loaded.rows > 0 ? (loaded.to ?? "") : null;
+  };
+  const [detail, times] = [of("SU_VISIT"), of("SU_VISIT_TIME")];
+  if (times !== null && (detail === null || times > detail)) return "times";
+  return detail !== null ? "detail" : null;
+}
 
 // The day everything is brought up to: yesterday. Today is never asked for — it is not over.
 export const targetDay = (today: string) => addDays(today, -1);
@@ -160,6 +183,8 @@ export type Block = (typeof BLOCKS)[number];
 // A side of a day-by-day comparison: a daily kind, «SU» — the Smart Up visits, which are the
 // visit detail or, for the days it has none, the route analysis (loadVisitData, route-visits.ts)
 // — or the route analysis itself, whose month covers every day up to the day it was exported.
+// The visit-time report is on no side of a block by itself: it only gives the visits read from
+// the route analysis their times, and what it lacks is found apart (date-gaps.ts).
 export type DaySide = DailyKind | "SU" | "ROUTE";
 
 // Block → the data it joins day by day and the tables it cannot do without, taken from

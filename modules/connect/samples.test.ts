@@ -17,6 +17,7 @@ const KINDS: ConnectKind[] = [
   "AUDIT",
   "ISM_CHECK",
   "ROUTE",
+  "SU_VISIT_TIME",
   "CLIENT",
   "SU_POSITION",
   "SALE",
@@ -45,10 +46,17 @@ const columns = (sample: ConnectSample, keep: (name: string) => boolean) => {
     after: cut(sample.after),
   };
 };
-// What a sheet has: a sale's store-day counts as its lines (a row of the report each).
+// What a sheet has: a sale's store-day counts as its lines, a person's day of visit times as its
+// visits (a row of the report each).
 const lines = (sheet: ParsedSheet) =>
   sheet.rows.reduce(
-    (count, row) => count + (row.kind === "SALE" ? saleLines(row.record).length : 1),
+    (count, row) =>
+      count +
+      (row.kind === "SALE"
+        ? saleLines(row.record).length
+        : row.kind === "SU_VISIT_TIME" && "visits" in row.record
+          ? row.record.count
+          : 1),
     0,
   );
 const sampleOf = (kind: ConnectKind) => CONNECT_SAMPLES.find((s) => s.kind === kind)!;
@@ -167,6 +175,36 @@ describe("Connect samples", () => {
       person: "TSM_TST_1",
       contractSum: 500000,
     });
+    // The visit times: the visits the route sample shows as made, a person's day per record.
+    expect(sheets.find((s) => s.kind === "SU_VISIT_TIME")!.rows.map((r) => r.record)).toMatchObject(
+      [
+        { id: "tsm tst 1|2026-11-02", staff: "TSM_TST_1", visits: { "900001": "10:00-10:20" } },
+        { id: "tsm tst 1|2026-11-07", visits: { "900002": "11:20-11:45" } },
+        { id: "dr tst 1|2026-11-02", visits: { "900001": "12:05-12:11" }, sum: 450000 },
+        { id: "dr tst 1|2026-11-03", visits: { "900003": "15:30-15:36" }, count: 1, timed: 1 },
+      ],
+    );
+  });
+
+  it("the visit-time sample alone is read by the light reader, its samples left out", async () => {
+    const sample = sampleOf("SU_VISIT_TIME");
+    const real = unmarked([sample])[0]!.rows;
+    const mixed = { ...sample, rows: [real[0]!, sample.rows[1]!, sample.rows[2]!, real[3]!] };
+    const buffer = await connectSampleWorkbook({ samples: [mixed] });
+    const exceljs = vi.spyOn(ExcelJS, "Workbook");
+    const sheets = await parseWorkbook(buffer);
+    expect(exceljs).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    // Two rows of one's own, two samples; the «ИТОГО» row under them is not a row skipped.
+    expect(sheets).toMatchObject([{ kind: "SU_VISIT_TIME", skipped: 0, samples: 2 }]);
+    expect(sheets[0]!.rows.map((r) => r.record.id)).toEqual([
+      "tsm tst 1|2026-11-02",
+      "dr tst 1|2026-11-03",
+    ]);
+    // As downloaded: a sheet of its kind with nothing to load.
+    expect(await parseWorkbook(await connectSampleWorkbook({ kinds: ["SU_VISIT_TIME"] }))).toEqual([
+      { kind: "SU_VISIT_TIME", rows: [], skipped: 0, samples: 4 },
+    ]);
   });
 
   it("names the columns the importer cannot do without", async () => {
