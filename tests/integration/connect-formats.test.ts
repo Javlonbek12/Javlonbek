@@ -398,6 +398,30 @@ describe("new export formats", () => {
     // 23:30 UTC on the 30th is already the 1st in Tashkent.
     expect(routeMonth(1, new Date("2026-11-30T23:30:00Z"))).toBe("2026-12");
   });
+
+  it("knows the month by the weekdays over its days, whenever it is exported", () => {
+    // Every day of a month with its weekday (0 = Sunday), as the sheet's header has them.
+    const sheet = (month: string, lastDay: number) =>
+      Array.from({ length: lastDay }, (_, i) => ({
+        day: i + 1,
+        weekday: new Date(`${month}-${String(i + 1).padStart(2, "0")}T00:00:00Z`).getUTCDay(),
+      }));
+    const made = (day: string) => new Date(`${day}T07:00:00Z`);
+    // The month so far.
+    expect(routeMonth(23, made("2026-11-23"), sheet("2026-11", 23))).toBe("2026-11");
+    // November exported again at the end of December: without the weekdays it would be taken
+    // for December (30 is not after the 30th) and replace December's routes.
+    expect(routeMonth(30, made("2026-12-30"), sheet("2026-11", 30))).toBe("2026-11");
+    expect(routeMonth(30, made("2026-12-30"))).toBe("2026-12");
+    // October's sheet loaded in December, September's too.
+    expect(routeMonth(31, made("2026-12-01"), sheet("2026-10", 31))).toBe("2026-10");
+    expect(routeMonth(30, made("2026-12-01"), sheet("2026-09", 30))).toBe("2026-09");
+    // December's sheet in January.
+    expect(routeMonth(31, made("2027-01-02"), sheet("2026-12", 31))).toBe("2026-12");
+    // Weekdays that match no month of the last year: the old rule.
+    const odd = [1, 2, 3].map((day) => ({ day, weekday: 3 }));
+    expect(routeMonth(3, made("2026-11-23"), odd)).toBe("2026-11");
+  });
 });
 
 describe("saving the new exports", () => {

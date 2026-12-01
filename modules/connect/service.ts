@@ -1,12 +1,14 @@
-import { addDays } from "@/lib/dates";
+import { addDays, todayInTimezone } from "@/lib/dates";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ConnectKind } from "@/lib/generated/prisma/enums";
 import { canUseModule } from "@/modules/core/access/actor";
 import { logActivity } from "@/modules/core/activity/service";
 import type { Actor } from "@/modules/core/permissions";
+import { displayName } from "@/modules/core/users/display-name";
 
 import { isTestStore, type Dataset } from "./analytics";
+import { isDaily, UPLOAD_KINDS, type ConnectCoverage, type DailyKind } from "./coverage";
 import { buildHierarchy, type Hierarchy } from "./hierarchy";
 import {
   collectSales,
@@ -15,11 +17,13 @@ import {
   saleLines,
   titleKey,
   type ParsedRow,
+  type ParsedSheet,
   type RecordOf,
 } from "./parse";
 import { visitsFromRoutes } from "./route-visits";
 import { DEFAULT_RULES, parseRules, type ConnectRules } from "./rules";
 import { SALES_WINDOW_DAYS } from "./sales";
+import { removeConnectSources, storeConnectSources, type SourceKind } from "./sources";
 import type { VisitData } from "./visits";
 import type { SalesGroup } from "./zone-sales";
 
@@ -299,23 +303,161 @@ export async function loadStoreSales(storeCodes: string[], days: { from: string;
   return rows.map((r) => r.data as RecordOf<"SALE">);
 }
 
-// What is loaded now, by kind: rows (of sales: lines), the days they cover and when they were
-// last written (the upload page).
-export async function connectLoaded() {
-  const groups = await db.connectRecord.groupBy({
-    by: ["kind"],
-    _count: { _all: true },
-    _min: { day: true },
-    _max: { day: true, updatedAt: true },
+// What is loaded now, for the upload page: by kind the rows as the files have them (of sales:
+// lines), the days they cover and when they were last written — and the facts the advice and
+// the date check work on, here with the sales stored before 24.11.2026 looked for.
+export async function connectLoaded(timezone: string) {
+  const { coverage, groups, sold } = await readCoverage(timezone, true);
+  return {
+    coverage,
+    rows: groups.map((g) => ({
+      kind: g.kind,
+      count: g.kind === "SALE" ? (sold?.lines ?? 0) : g._count._all,
+      from: g._min.day || null,
+      to: g._max.day || null,
+      at: g._max.updatedAt,
+    })),
+  };
+}
+
+// What is loaded, as the facts the upload advice and the date check work on (coverage.ts): each
+// kind's rows, days and when it was written, the rows of every day of the daily kinds, the days
+// the route analysis of each month reaches. `timezone`: the viewer's, for the days of the writes.
+export async function connectCoverage(timezone: string): Promise<ConnectCoverage> {
+  return (await readCoverage(timezone, false)).coverage;
+}
+
+// `sales`: also read every sales row once — its lines (a store's day has a line per SKU, a row
+// stored before 23.11.2026 is one) and the days stored before 24.11.2026, without the rep and
+// the money. A quarter of a second on three months of sales, so only the upload page asks.
+async function readCoverage(timezone: string, sales: boolean) {
+  const [groups, dayRows, routeMonths, sources, legacy] = await Promise.all([
+    db.connectRecord.groupBy({
+      by: ["kind"],
+      _count: { _all: true },
+      _min: { day: true },
+      _max: { day: true, updatedAt: true },
+    }),
+    // Counted from the index alone for the four kinds; a Smart Up visit counts on its day when it
+    // was made (a plan for a day ahead is not data), which is in the row itself.
+    db.$queryRaw<{ kind: DailyKind; day: string; rows: number }[]>`
+      SELECT "kind"::text AS "kind", "day", COUNT(*)::int AS "rows"
+      FROM "ConnectRecord"
+      WHERE "kind" IN ('VISIT', 'OOS', 'ORDER', 'SALE')
+      GROUP BY 1, 2
+      UNION ALL
+      SELECT 'SU_VISIT', "day", COUNT(*)::int
+      FROM "ConnectRecord"
+      WHERE "kind" = 'SU_VISIT' AND "data"->>'factDay' IS NOT NULL
+      GROUP BY 2`,
+    db.connectRecord.groupBy({ by: ["month"], where: { kind: "ROUTE" }, _max: { day: true } }),
+    db.connectSource.findMany({ select: { kind: true, exportDay: true } }),
+    sales
+      ? db.$queryRaw<{ lines: number; from: string | null; to: string | null }[]>`
+          SELECT COALESCE(SUM(
+                   CASE WHEN jsonb_typeof("data"->'skus') = 'object'
+                        THEN (SELECT count(*) FROM jsonb_object_keys("data"->'skus'))
+                        ELSE 1 END), 0)::int AS "lines",
+                 MIN("day") FILTER (WHERE NOT ("data" ? 'blocks')) AS "from",
+                 MAX("day") FILTER (WHERE NOT ("data" ? 'blocks')) AS "to"
+          FROM "ConnectRecord"
+          WHERE "kind" = 'SALE'`
+      : [],
+  ]);
+  const sold = legacy[0] ?? null;
+  const days: ConnectCoverage["days"] = {};
+  for (const row of dayRows) (days[row.kind] ??= {})[row.day] = row.rows;
+  const kinds: ConnectCoverage["kinds"] = {};
+  for (const group of groups) {
+    const ofDays = isDaily(group.kind) ? Object.keys(days[group.kind] ?? {}).sort() : null;
+    kinds[group.kind] = {
+      rows: group._count._all,
+      from: ofDays ? (ofDays[0] ?? null) : group._min.day || null,
+      to: ofDays ? (ofDays.at(-1) ?? null) : group._max.day || null,
+      loadedDay: group._max.updatedAt ? todayInTimezone(timezone, group._max.updatedAt) : null,
+      exportDay: sources.find((s) => s.kind === group.kind)?.exportDay ?? null,
+    };
+  }
+  const coverage: ConnectCoverage = {
+    kinds,
+    days,
+    routeMonths: Object.fromEntries(
+      routeMonths.flatMap((m) => (m._max.day ? [[m.month, m._max.day] as const] : [])),
+    ),
+    legacySales: sold?.from && sold.to ? { from: sold.from, to: sold.to } : null,
+  };
+  return { coverage, groups, sold };
+}
+
+// Who uploaded each kind last: the person of the latest upload that had the kind (uploads made
+// by the server's script have nobody).
+export async function connectUploaders(): Promise<Map<ConnectKind, string>> {
+  const imports = await db.connectImport.findMany({
+    where: { userId: { not: null } },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    select: { userId: true, kinds: true },
   });
-  const sales = groups.some((g) => g.kind === "SALE") ? await saleLineCount(db) : 0;
-  return groups.map((g) => ({
-    kind: g.kind,
-    count: g.kind === "SALE" ? sales : g._count._all,
-    from: g._min.day || null,
-    to: g._max.day || null,
-    at: g._max.updatedAt,
-  }));
+  const byKind = new Map<string, string>();
+  for (const log of imports)
+    for (const kind of log.kinds.split(","))
+      if (kind && !byKind.has(kind)) byKind.set(kind, log.userId!);
+  const users = await db.user.findMany({
+    where: { id: { in: [...new Set(byKind.values())] } },
+    select: { id: true, firstName: true, lastName: true },
+  });
+  const names = new Map(users.map((u) => [u.id, displayName(u)]));
+  return new Map(
+    [...byKind].flatMap(([kind, id]) =>
+      names.has(id) ? [[kind as ConnectKind, names.get(id)!] as const] : [],
+    ),
+  );
+}
+
+// «Как выгрузить»: the owner's own steps for each kind of data (plain text), shown on the upload
+// page to everyone who uploads. Nobody else knows the menus of Smart Up and of the bot.
+const HOWTO_KEY = "connect.howto";
+export const HOWTO_MAX = 600;
+
+export async function connectHowTo(): Promise<Partial<Record<ConnectKind, string>>> {
+  const stored = await readLinks(HOWTO_KEY);
+  return Object.fromEntries(
+    Object.entries(stored).filter(
+      ([kind, text]) => UPLOAD_KINDS.includes(kind as ConnectKind) && typeof text === "string",
+    ),
+  );
+}
+
+// Saves the owner's steps for a kind (empty: removes them). The owner only.
+export async function saveConnectHowTo(actor: Actor, kind: string, text: string) {
+  if (!canSetConnectRules(actor)) throw new ConnectError("forbidden");
+  if (!UPLOAD_KINDS.includes(kind as ConnectKind)) throw new ConnectError("unknown");
+  // Plain text: lines kept, spaces tidied, no control characters.
+  const clean = text
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "")
+    .replace(/ ?\n ?/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, HOWTO_MAX);
+  const all = await connectHowTo();
+  if (clean) all[kind as ConnectKind] = clean;
+  else delete all[kind as ConnectKind];
+  const value = JSON.stringify(all);
+  await db.systemState.upsert({
+    where: { key: HOWTO_KEY },
+    create: { key: HOWTO_KEY, value },
+    update: { value },
+  });
+  await logActivity({
+    actorId: actor.id,
+    action: "connect.howto_saved",
+    entityType: "SystemState",
+    entityId: HOWTO_KEY,
+    details: { kind, length: clean.length },
+  });
+  return clean;
 }
 
 // Which TSM (by its code, «TSM_TST_1»; links saved before 10.11.2026 have the bot's full name
@@ -504,7 +646,7 @@ export async function importConnectFiles(
     if (sheets.some((s) => s.samples) && sheets.every((s) => !s.rows.length))
       throw new ConnectError("sample");
     // Own rows put into the samples file: the sheets left as they were are passed over.
-    parsed.push({ name: file.name, sheets: sheets.filter((s) => s.rows.length || !s.samples) });
+    parsed.push({ ...file, sheets: sheets.filter((s) => s.rows.length || !s.samples) });
   }
   const results: ImportResult[] = [];
   for (const file of parsed) {
@@ -539,6 +681,14 @@ export async function importConnectFiles(
       },
     });
     results.push({ name: file.name, sheets });
+    // The data is saved; the file itself is kept as the sample of its kinds. Not being able to
+    // keep it (no room on the disk, the folder cannot be written) does not undo the upload.
+    await keepAsSource(actor.id, file, sheets).catch((error) =>
+      console.error(
+        "Connect: the uploaded file was not kept as a sample",
+        error instanceof Error ? error.message : error,
+      ),
+    );
   }
   await logActivity({
     actorId: actor.id,
@@ -551,6 +701,37 @@ export async function importConnectFiles(
     details: results,
   });
   return results;
+}
+
+// Keeps the file for the kinds it wrote rows of: not for a sheet without rows of its own, and
+// not for a kind whose every row was left as it was (the file is older than what is loaded).
+async function keepAsSource(
+  userId: string,
+  file: { name: string; buffer: Buffer; sheets: ParsedSheet[] },
+  results: ImportResult["sheets"],
+) {
+  const kinds = new Map<ConnectKind, SourceKind>();
+  for (const sheet of results) {
+    if (sheet.created + sheet.updated === 0) continue;
+    const rows = sheet.created + sheet.updated + sheet.kept;
+    const was = kinds.get(sheet.kind);
+    const days = [was?.from, was?.to, sheet.from, sheet.to].filter(Boolean).sort();
+    kinds.set(sheet.kind, {
+      kind: sheet.kind,
+      rows: (was?.rows ?? 0) + rows,
+      from: days[0] ?? null,
+      to: days.at(-1) ?? null,
+      // Rows of an export older than the newest one loaded («Этот файл старее…»).
+      older: Boolean(sheet.newer) && (was?.older ?? true),
+    });
+  }
+  // The latest record time of the whole file: an export cannot have been made before it.
+  const latest = file.sheets
+    .map((sheet) => exportTime(sheet.rows))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  await storeConnectSources(userId, file, [...kinds.values()], latest ?? null);
 }
 
 // Rows parsed elsewhere (the server's data-load script): saved the same way as an upload.
@@ -778,6 +959,8 @@ async function saveRows(kind: ConnectKind, rows: ParsedRow[], importId: string) 
 export async function clearConnectData(actor: Actor) {
   if (actor.role !== "OWNER") throw new ConnectError("forbidden");
   const { count } = await db.connectRecord.deleteMany();
+  // The files kept as samples of what was loaded go too.
+  await removeConnectSources();
   await logActivity({
     actorId: actor.id,
     action: "connect.cleared",

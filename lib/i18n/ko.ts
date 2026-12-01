@@ -50,10 +50,7 @@ export const ko: PartialDictionary & {
     },
     source: { label: "데이터 출처", bot: "Connect 봇", smartup: "Smart Up" },
     samples: {
-      title: "데이터 샘플",
-      hint: "어떤 내보내기 파일을 올려야 할지 모르겠나요? 샘플 파일을 내려받으세요. «무엇을 업로드하나» 시트와 데이터 종류별 시트가 있으며, 실제 내보내기와 같은 열과 가상의 행 몇 개가 들어 있습니다. 본인 파일과 비교해 보세요. 샘플 파일 자체는 업로드할 필요가 없습니다. [ОБРАЗЕЦ] 표시가 있는 행은 앱이 받지 않습니다.",
       all: "모든 샘플 내려받기 (Excel)",
-      one: "샘플",
       sourceLabel: "출처:",
       effectLabel: "업로드 시:",
       rowsLeft: "불러오지 않은 샘플 행: {count}",
@@ -88,7 +85,7 @@ export const ko: PartialDictionary & {
         PAYMENT: "Connect 봇 — ISM 지급 요청 내보내기.",
         AUDIT: "Connect 봇 — «BDM Audit» 템플릿 설문 내보내기.",
         ISM_CHECK: "Connect 봇 — ISM 체크리스트 내보내기.",
-        ROUTE: "Smart Up — 이번 달 «루트 분석».",
+        ROUTE: "Smart Up — «루트 분석», 한 달 단위 보고서.",
         CLIENT: "Smart Up — 고객 목록(모든 매장).",
         SU_POSITION: "Smart Up — «Employee info»(직책).",
         SALE: "Smart Up — «판매 보고서 빌더».",
@@ -99,12 +96,21 @@ export const ko: PartialDictionary & {
         month: "해당 월의 루트를 대체합니다.",
         all: "이 종류의 데이터를 전부 대체합니다.",
       },
+      period: {
+        days: "마지막으로 불러온 날부터 어제까지.",
+        records: "마지막으로 불러온 날부터 어제까지. 기간을 고를 수 없으면 전체.",
+        changing: "마지막으로 불러온 날의 {days}일 전부터 어제까지: 상태와 결정이 계속 바뀝니다.",
+        month:
+          "이번 달 1일부터 어제까지. 지난달이 월말까지 불러와지지 않았다면 지난달 전체를 한 번 더.",
+        whole: "기간을 고르지 않습니다 — 모든 행. 한 달에 한 번 갱신하세요.",
+      },
       guide: {
         sheet: "무엇을 업로드하나",
         data: "데이터",
         what: "설명",
         source: "내보내는 곳",
         effect: "업로드하면 일어나는 일",
+        period: "가져올 기간",
         sample: "샘플 시트",
         required: "이 열이 없으면 파일을 불러올 수 없습니다",
         note1:
@@ -113,13 +119,13 @@ export const ko: PartialDictionary & {
           "내보내기 파일은 Smart Up이나 Connect 봇이 준 그대로 업로드하세요. 시트와 열 이름을 바꿀 필요가 없으며 시트는 열로 인식됩니다. 추가 열은 문제가 되지 않습니다.",
         note3:
           "여러 파일을 한 번에 선택하거나 시트가 여러 개인 통합 문서 하나를 올릴 수 있습니다. 파일 하나는 50MB까지입니다.",
+        note4:
+          "오늘 기준의 정확한 날짜는 «데이터 업로드» 페이지에서 데이터 종류별 «가져올 기간» 줄에 있습니다.",
       },
     },
     import: {
       resultPositions: "{file} — 조직 계층: {count}(대체됨)",
       resultSales: "{file} — 판매: {range} {count}(대체됨)",
-      loaded: "현재 업로드된 데이터",
-      loadedNone: "아직 업로드된 데이터가 없습니다.",
       loadedRows: "행: {count}",
       loadedPositions: "직위: {count}",
       loadedRange: "{range}",

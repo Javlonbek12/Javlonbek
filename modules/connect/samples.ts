@@ -1115,8 +1115,9 @@ function fill(ws: ExcelJS.Worksheet, rows: Cell[][], sized: Cell[][], maxWidth: 
 
 // The samples as a workbook: a sheet per kind, in the samples' order. `guide`: a first sheet of
 // text for people (its first row is its header). `created`: the day the workbook says it was made
-// on — the route analysis has no month of its own and takes it from there. `samples`: other rows
-// in the same sheets (the tests take the mark off them).
+// on — the route analysis has no month of its own: it is known by the weekdays over its days,
+// looked for back from that day (see routeMonth). `samples`: other rows in the same sheets (the
+// tests take the mark off them).
 export async function connectSampleWorkbook(
   options: {
     kinds?: ConnectKind[];

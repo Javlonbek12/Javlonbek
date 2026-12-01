@@ -1173,6 +1173,32 @@ model ConnectImport {
   createdAt DateTime @default(now())
 }
 
+// The last file uploaded of each kind, kept as it was uploaded: the upload page offers it as the
+// sample («Последний загруженный файл»). A workbook with several kinds is stored once and every
+// one of its kinds points to it; a file no kind points to any more is removed from the disk.
+model ConnectSource {
+  kind      ConnectKind @id
+  // The name the file was uploaded under (shown, and given back on download).
+  fileName  String
+  // Where the bytes are, relative to UPLOAD_DIR: connect/sources/<random>.xlsx (never the
+  // uploaded name).
+  path      String
+  sizeBytes Int
+  // What the file has of this kind: its rows and the days they cover (none for a kind without
+  // days: people, positions, the client base).
+  rows      Int
+  from      String?
+  to        String?
+  // The day the freshest export of this kind loaded so far was made (YYYY-MM-DD): the date in
+  // the file's name when it has one, else the day it was uploaded. Kept when an older file
+  // takes this row afterwards.
+  exportDay String?
+  userId    String?
+  createdAt DateTime    @default(now())
+
+  @@index([path])
+}
+
 // ============================================================
 // POSM distribution by region and TSM (separate from the planogram POSM library)
 // ============================================================

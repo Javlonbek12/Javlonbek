@@ -849,13 +849,36 @@ function parseIsmCheck(headers: string[], cells: Cell[]): ParsedRow | null {
 const WEEKDAY = /^(пн|вт|ср|чт|пт|сб|вс)$/i;
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
 
-// The month of a route analysis. The sheet has only days of the month (2, 3, 4…), and the export
-// is made for the month so far, so the month is the one of the day it was made — or the month
-// before, when the sheet goes on to a later day than that (November's sheet exported on 1.12).
-export function routeMonth(lastDay: number, madeAt: Date): string {
+// 0 = Sunday, as Date has it.
+const WEEKDAY_NUMBER: Record<string, number> = { вс: 0, пн: 1, вт: 2, ср: 3, чт: 4, пт: 5, сб: 6 };
+
+// The month of a route analysis. The sheet has only days of the month (2, 3, 4…) with a weekday
+// over each, and the weekdays say which month it is: the latest one, up to a year back from the
+// day the export was made, whose calendar has every day of the sheet on its weekday (this month
+// only when the sheet does not go past that day). So a month that ended can be exported again
+// on any later day — October's sheet in December is October's. A sheet whose weekdays match no
+// month, or one read without them: the export is made for the month so far, so the month is the
+// one of the day it was made — or the month before, when the sheet goes on to a later day than
+// that (November's sheet exported on 1.12).
+export function routeMonth(
+  lastDay: number,
+  madeAt: Date,
+  days: { day: number; weekday: number }[] = [],
+): string {
   const local = new Date(madeAt.getTime() + TASHKENT_OFFSET_MS);
   let year = local.getUTCFullYear();
   let month = local.getUTCMonth() + 1;
+  if (days.length) {
+    for (let back = 0; back < 12; back++) {
+      if (back === 0 && lastDay > local.getUTCDate()) continue;
+      const first = new Date(Date.UTC(year, month - 1 - back, 1));
+      const fits = days.every(({ day, weekday }) => {
+        const date = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), day));
+        return date.getUTCMonth() === first.getUTCMonth() && date.getUTCDay() === weekday;
+      });
+      if (fits) return first.toISOString().slice(0, 7);
+    }
+  }
   if (lastDay > local.getUTCDate()) {
     month -= 1;
     if (month === 0) {
@@ -893,7 +916,14 @@ function parseRouteSheet(
   ];
   if (!dayColumns.length || zoneAt < 0 || clientAt < 0) return { rows: [], skipped: 0 };
   const lastDay = Math.max(...dayColumns.map((c) => c.day));
-  const month = routeMonth(lastDay, madeAt);
+  const month = routeMonth(
+    lastDay,
+    madeAt,
+    dayColumns.map((c) => ({
+      day: c.day,
+      weekday: WEEKDAY_NUMBER[headers[c.index]!.toLowerCase()]!,
+    })),
+  );
   const day = `${month}-${String(lastDay).padStart(2, "0")}`;
   const rows: ParsedRow[] = [];
   let skipped = 0;

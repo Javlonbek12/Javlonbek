@@ -74,8 +74,8 @@ describe("the samples file of the Connect upload page", () => {
       "Что загружать",
       ...CONNECT_SAMPLES.map((s) => s.sheet),
     ]);
-    // The guide: a row per kind — what it is, where from, what an upload does, the sheet, the
-    // columns it cannot do without — and how to use the file.
+    // The guide: a row per kind — what it is, where from, what an upload does, which period to
+    // take, the sheet, the columns it cannot do without — and how to use the file.
     const guide = (sheets[0]!.getSheetValues() as unknown[][])
       .filter(Boolean)
       .map((row) => row.slice(1));
@@ -84,16 +84,21 @@ describe("the samples file of the Connect upload page", () => {
       "Что это",
       "Откуда выгрузить",
       "Что происходит при загрузке",
+      "Какой период брать",
       "Лист с образцом",
       "Без этих колонок файл не загрузится",
     ]);
-    expect(guide).toHaveLength(1 + CONNECT_SAMPLES.length + 3);
-    const route = guide.find((row) => row[4] === "Анализ маршрута")!;
+    expect(guide).toHaveLength(1 + CONNECT_SAMPLES.length + 4);
+    const route = guide.find((row) => row[5] === "Анализ маршрута")!;
     expect(route[0]).toBe("Анализ маршрута Smart Up (визиты TSM и DR по дням)");
-    expect(route[2]).toBe("Smart Up — «Анализ маршрута» за текущий месяц.");
+    expect(route[2]).toBe("Smart Up — «Анализ маршрута», отчёт за один месяц.");
     expect(route[3]).toBe("заменяет маршруты своего месяца.");
-    expect(route[5]).toBe("Рабочая зона, ИД клиента, Итог за неделю");
-    expect(String(guide.at(-3)![0])).toContain(SAMPLE_MARK);
+    expect(String(route[4])).toContain("Текущий месяц с первого числа по вчерашний день");
+    expect(route[6]).toBe("Рабочая зона, ИД клиента, Итог за неделю");
+    // Orders go on changing: their rule has the days to spare.
+    expect(String(guide.find((row) => row[5] === "Заказы OOS")![4])).toContain("за 30 дней");
+    expect(String(guide.at(-4)![0])).toContain(SAMPLE_MARK);
+    expect(String(guide.at(-1)![0])).toContain("«Загрузка данных»");
 
     // One kind: its sheet alone, with the guide's row for it.
     const one = await samplesDownload(request("/api/connect/samples?kind=SALE", owner.id));
@@ -105,7 +110,7 @@ describe("the samples file of the Connect upload page", () => {
       "Что загружать",
       "Конструктор отчётов по продажам",
     ]);
-    expect(single[0]!.getColumn(1).values.filter(Boolean)).toHaveLength(2 + 3);
+    expect(single[0]!.getColumn(1).values.filter(Boolean)).toHaveLength(2 + 4);
   });
 
   it("uploaded as it is changes nothing; with one's own rows only they are loaded", async () => {
