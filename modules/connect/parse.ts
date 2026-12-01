@@ -652,10 +652,14 @@ function parsePosition(headers: string[], cells: Cell[]): ParsedRow | null {
   const get = getter(headers, cells);
   const title = str(get("Название"));
   if (!title) return null;
+  // «ИД» is the user's: one person can hold two positions (the file of 01.12.2026 has a BUM and a
+  // BDM under one ИД), so the position is the ИД and the title — by the ИД alone the second row
+  // replaced the first.
+  const id = str(get("ИД"));
   return {
     kind: "SU_POSITION",
     record: {
-      id: str(get("ИД")) ?? `title|${title}`,
+      id: id ? `${id}|${title}` : `title|${title}`,
       storeCode: "",
       storeName: "",
       city: null,

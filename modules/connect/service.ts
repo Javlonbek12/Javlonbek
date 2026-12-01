@@ -7,7 +7,7 @@ import { logActivity } from "@/modules/core/activity/service";
 import type { Actor } from "@/modules/core/permissions";
 import { displayName } from "@/modules/core/users/display-name";
 
-import { isTestStore, type Dataset } from "./analytics";
+import { isTestStore, TEST_STORE_SQL, type Dataset } from "./analytics";
 import { isDaily, UPLOAD_KINDS, type ConnectCoverage, type DailyKind } from "./coverage";
 import { buildHierarchy, type Hierarchy } from "./hierarchy";
 import {
@@ -278,6 +278,9 @@ export async function loadSalesGroups(
     WHERE "kind" = 'SALE'
       AND (("day" >= ${period.from} AND "day" <= ${period.to})
         OR ("day" >= ${before.from} AND "day" <= ${before.to}))
+      -- Test stores are left out here as everywhere else (isTestStore).
+      AND NOT (BTRIM("storeName", ' ' || CHR(9) || CHR(10) || CHR(13)) ~* ${TEST_STORE_SQL.pattern}
+        OR "storeCode" = ${TEST_STORE_SQL.code})
     GROUP BY 1, 2, 3`;
   return {
     groups: rows.map((r) => ({

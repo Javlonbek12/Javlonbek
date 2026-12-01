@@ -75,6 +75,25 @@ const WITH_EQUIPMENT_ONLY = [
 // …and this one only where there is none.
 const WITHOUT_EQUIPMENT_ONLY = ["Фото оборудования конкурентов"];
 const startsWithAny = (q: string, starts: string[]) => starts.some((s) => q.startsWith(s));
+// A question the export has in several columns, the bot's number after each («MFZ обновлён…
+// #273», «… #274»): one variant per equipment type, and the bot asks only the store's one
+// (30.11.2026: nine variants, at most one answered). Which type a variant is for the export does
+// not say, so a variant is required only where it is answered — like a question off the store's
+// way, a blank one is not a miss.
+const VARIANT_SUFFIX = /\s*#\d+$/;
+function variantQuestions(questions: string[]) {
+  const bases = new Map<string, number>();
+  for (const q of questions) {
+    if (!VARIANT_SUFFIX.test(q)) continue;
+    const base = q.replace(VARIANT_SUFFIX, "");
+    bases.set(base, (bases.get(base) ?? 0) + 1);
+  }
+  return new Set(
+    questions.filter(
+      (q) => VARIANT_SUFFIX.test(q) && bases.get(q.replace(VARIANT_SUFFIX, ""))! > 1,
+    ),
+  );
+}
 // Question 1.1 is always blank in the export and is ignored; so is the misspelt copy of the
 // contacts question («…что и зачем вы делайте…»), which the bot never asks.
 const IGNORED_QUESTION = /^1\.1\s|зачем вы делайте во время визита/;
@@ -140,6 +159,8 @@ function mvInfo(v: VisitRecord): MvInfo {
   // without) is not required either.
   const noEquipment = hasNoEquipment(v);
   const hasEquipment = !noEquipment && answerOf(v, HAS_EQUIPMENT_QUESTION) !== null;
+  const given = new Set(v.answers.map((a) => a.q));
+  const variants = variantQuestions(questions);
   const required = questions.filter(
     (q) =>
       q !== STORE_OPEN_QUESTION &&
@@ -147,9 +168,9 @@ function mvInfo(v: VisitRecord): MvInfo {
         noEquipment &&
         (EQUIPMENT_QUESTIONS.includes(q) || startsWithAny(q, WITH_EQUIPMENT_ONLY))
       ) &&
-      !(hasEquipment && startsWithAny(q, WITHOUT_EQUIPMENT_ONLY)),
+      !(hasEquipment && startsWithAny(q, WITHOUT_EQUIPMENT_ONLY)) &&
+      !(variants.has(q) && !given.has(q)),
   );
-  const given = new Set(v.answers.map((a) => a.q));
   const answered = required.filter((q) => given.has(q)).length;
   // Open, closed («Нет») or not answered; a questionnaire without the question counts as open.
   const storeAnswer = answerOf(v, STORE_OPEN_QUESTION);

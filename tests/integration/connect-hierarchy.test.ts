@@ -419,7 +419,9 @@ describe("Connect analytics: the employee hierarchy and the sales cross-check", 
               EMP_HEADERS,
               pos(900101, "BDM 99", "Тест Руководитель", "", "KT&G BDM", "BUM TEST"),
               pos(900102, "TSM_TST_1", "Тест TSM 1", "", "Мерчендайзер", "BDM 99"),
-              pos(900105, "Senior TEST", "Тест Старший", "TSM_TST_3", "KT&G BDM", "BUM TEST"),
+              // The same person's second position: the ИД is the user's (as in the file of
+              // 01.12.2026), each row is still a position of its own.
+              pos(900101, "Senior TEST", "Тест Руководитель", "TSM_TST_3", "KT&G BDM", "BUM TEST"),
             ],
           },
         ]),

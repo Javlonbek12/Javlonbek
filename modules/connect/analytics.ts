@@ -13,8 +13,12 @@ export type Dataset = {
 
 // Test stores of the bot are left out of every number.
 const TEST_STORE = /\[test\]|trade_test|^kt&g office$/i;
+const TEST_STORE_CODE = "9999999999";
 export const isTestStore = (name: string, code: string) =>
-  TEST_STORE.test(name.trim()) || code === "9999999999";
+  TEST_STORE.test(name.trim()) || code === TEST_STORE_CODE;
+// The same test for a query the database sums itself (PostgreSQL's «~*» is the case-insensitive
+// match): the pattern and the code, passed as parameters.
+export const TEST_STORE_SQL = { pattern: TEST_STORE.source, code: TEST_STORE_CODE };
 
 export const percent = (part: number, whole: number) =>
   whole ? Math.round((part / whole) * 100) : 0;

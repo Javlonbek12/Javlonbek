@@ -250,6 +250,32 @@ describe("Market Visit: the final questionnaire of a store-day", () => {
     expect(mvResult(filled(some))).toBe("full");
     expect(mvResult(filled(without(some, WITH)))).toBe("partial");
   });
+
+  it("a question in several columns (a variant per equipment type) is required only where answered", () => {
+    const TEST = "Тестовый вопрос 1";
+    // The export of 30.11.2026: the same question per equipment type, the bot's number after it.
+    const variants = [1, 2, 3].map(
+      (n) => `Тест: обновлён по планограмме?\n (Тестовая анкета #18) #27${n}`,
+    );
+    // A question that only looks like one: it has no second column.
+    const single = "Тест: один вопрос #5";
+    const filled = (answers: Record<string, string>): VisitRecord => {
+      const questions = [STORE_OPEN_QUESTION, TEST, ...variants, single];
+      return {
+        ...mv("1", {}),
+        answers: questions.filter((q) => answers[q]).map((q) => ({ q, a: answers[q]! })),
+        unanswered: questions.filter((q) => !answers[q]),
+      };
+    };
+    const open = { [STORE_OPEN_QUESTION]: "Да", [TEST]: "Да", [single]: "Да" };
+    // None of the variants asked (an equipment type without it, or before the question existed).
+    expect(mvResult(filled(open))).toBe("full");
+    // The store's one variant answered, the others blank.
+    expect(mvResult(filled({ ...open, [variants[1]!]: "Нет" }))).toBe("full");
+    // The rest of the questionnaire still counts.
+    expect(mvResult(filled(without({ ...open, [variants[1]!]: "Да" }, TEST)))).toBe("partial");
+    expect(mvResult(filled(without(open, single)))).toBe("partial");
+  });
 });
 
 describe("A Smart Up visit and Connect Bot", () => {
