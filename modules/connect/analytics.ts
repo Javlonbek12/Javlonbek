@@ -77,7 +77,9 @@ export const payable = (p: PaymentRecord) =>
 
 // --- Stock checks ---------------------------------------------------------------------------
 
-export const hasGap = (c: OosRecord) => c.missing + c.low > 0;
+// A check found OOS when a product is «Нет в наличии». «Недостаточно» is stock on the shelf (as in
+// the recovery and the OOS path), «Не было закупа» is not OOS either (owner's decision 02.12.2026).
+export const hasGap = (c: OosRecord) => c.missing > 0;
 
 // The brand of a product name ("ESSE Change Up" → "ESSE").
 export function brandOf(sku: string) {
@@ -85,24 +87,20 @@ export function brandOf(sku: string) {
   return first.toUpperCase() === "ESSE" ? "ESSE" : first.charAt(0).toUpperCase() + first.slice(1);
 }
 
+// The products most often «Нет в наличии» (as hasGap: «Недостаточно» is not OOS), in how many of
+// the checks.
 export function skuGaps(checks: OosRecord[]) {
-  const counts = new Map<string, { out: number; low: number }>();
+  const counts = new Map<string, number>();
   for (const c of checks)
-    for (const [sku, status] of Object.entries(c.skus)) {
-      if (status === "NOT_BOUGHT") continue;
-      const entry = counts.get(sku) ?? { out: 0, low: 0 };
-      if (status === "OUT") entry.out++;
-      else entry.low++;
-      counts.set(sku, entry);
-    }
+    for (const [sku, status] of Object.entries(c.skus))
+      if (status === "OUT") counts.set(sku, (counts.get(sku) ?? 0) + 1);
   return [...counts.entries()]
-    .map(([sku, c]) => ({
+    .map(([sku, out]) => ({
       sku,
       brand: brandOf(sku),
-      out: c.out,
-      low: c.low,
-      total: c.out + c.low,
-      rate: percent(c.out + c.low, checks.length),
+      out,
+      total: out,
+      rate: percent(out, checks.length),
     }))
     .sort((a, b) => b.total - a.total || a.sku.localeCompare(b.sku));
 }
@@ -199,7 +197,7 @@ export function connectKpis(d: Dataset) {
     checks: d.oos.length,
     gapRate: percent(withGaps.length, d.oos.length),
     avgGaps: d.oos.length
-      ? Math.round((sum(d.oos.map((c) => c.missing + c.low)) / d.oos.length) * 10) / 10
+      ? Math.round((sum(d.oos.map((c) => c.missing)) / d.oos.length) * 10) / 10
       : 0,
     conversion: percent(withGaps.filter((c) => c.orderCreated).length, withGaps.length),
     orders: d.orders.length,
