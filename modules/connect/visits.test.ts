@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { hasGap, skuGaps } from "./analytics";
 import type { OosRecord, OrderRecord, SuVisitRecord, VisitRecord } from "./parse";
 import {
   analyzeVisits,
@@ -579,5 +580,20 @@ describe("topAnswers", () => {
       other: 0,
       otherKinds: 0,
     });
+  });
+});
+
+describe("what counts as OOS", () => {
+  it("is «Нет в наличии» only: «Недостаточно» and «Не было закупа» are not OOS", () => {
+    const out = oos("1", { missing: 1, skus: { "Тестовая марка A": "OUT" } });
+    const low = oos("2", {
+      low: 2,
+      skus: { "Тестовая марка A": "LOW", "Тестовая марка B": "LOW" },
+    });
+    const notBought = oos("3", { skus: { "Тестовая марка B": "NOT_BOUGHT" } });
+    expect([out, low, notBought].map(hasGap)).toEqual([true, false, false]);
+    expect(skuGaps([out, low, notBought])).toEqual([
+      { sku: "Тестовая марка A", brand: "Тестовая", out: 1, total: 1, rate: 33 },
+    ]);
   });
 });

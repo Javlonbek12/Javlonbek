@@ -44,9 +44,11 @@ describe("price table (Planograms → Price lists)", () => {
 
     // Changed in Excel and uploaded: a new list with that price, the rest carried over.
     const edited = parsed.map((r) => (r.code === "SKU-TEST-001" ? { ...r, price: 34000 } : r));
+    // Dated after the seeded list (which is dated the day the test runs), so that list is the one
+    // before it on any day.
     const { list } = await createPriceList(
       owner,
-      { name: "Из шаблона (тест)", effectiveFrom: "2026-12-01" },
+      { name: "Из шаблона (тест)", effectiveFrom: "2099-01-01" },
       edited.filter((r) => r.price !== undefined).map((r) => ({ code: r.code, price: r.price! })),
     );
     const after = await priceTable(list.id);
