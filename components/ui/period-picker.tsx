@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import Form from "next/form";
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -38,7 +40,8 @@ export type PeriodCustom = {
 // One way to choose a period on every page: chips that apply at once, and the chosen dates written
 // next to them, so «3 мес.» never has to be guessed. Optional: a label saying the direction
 // («Прошедшие:», «Следующие:»), arrows that step to the previous / next period, and own dates.
-// No client code: the chips are links and own dates a small form, so it fits server pages.
+// No client code of its own: the chips are links and own dates a small GET form (next/form: the
+// page changes without a reload, like after a chip), so it fits server pages.
 export function PeriodPicker({
   label,
   chips,
@@ -109,38 +112,41 @@ export function PeriodPicker({
           >
             {custom.label}
           </summary>
-          <form action={custom.action} className="mt-1.5 flex flex-wrap items-end gap-2">
-            {Object.entries(custom.params ?? {}).map(([name, value]) => (
-              <input key={name} type="hidden" name={name} value={value} />
-            ))}
-            <label className="text-muted-foreground flex flex-col gap-0.5 text-xs">
-              {custom.fromLabel}
-              <Input
-                type={custom.type}
-                name={custom.fromParam ?? "from"}
-                defaultValue={custom.from}
-                min={custom.min}
-                max={custom.max}
-                required
-                className="h-8 w-40"
-              />
-            </label>
-            <label className="text-muted-foreground flex flex-col gap-0.5 text-xs">
-              {custom.toLabel}
-              <Input
-                type={custom.type}
-                name={custom.toParam ?? "to"}
-                defaultValue={custom.to}
-                min={custom.min}
-                max={custom.max}
-                required
-                className="h-8 w-40"
-              />
-            </label>
-            <Button type="submit" size="sm" variant="outline">
-              {custom.apply}
-            </Button>
-          </form>
+          <Form action={custom.action} className="mt-1.5 flex flex-wrap items-end gap-2">
+            {/* Keyed by the dates on screen: after a chip or «Назад» the fields show them anew. */}
+            <Fragment key={`${custom.from ?? ""}|${custom.to ?? ""}`}>
+              {Object.entries(custom.params ?? {}).map(([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value} />
+              ))}
+              <label className="text-muted-foreground flex flex-col gap-0.5 text-xs">
+                {custom.fromLabel}
+                <Input
+                  type={custom.type}
+                  name={custom.fromParam ?? "from"}
+                  defaultValue={custom.from}
+                  min={custom.min}
+                  max={custom.max}
+                  required
+                  className="h-8 w-40"
+                />
+              </label>
+              <label className="text-muted-foreground flex flex-col gap-0.5 text-xs">
+                {custom.toLabel}
+                <Input
+                  type={custom.type}
+                  name={custom.toParam ?? "to"}
+                  defaultValue={custom.to}
+                  min={custom.min}
+                  max={custom.max}
+                  required
+                  className="h-8 w-40"
+                />
+              </label>
+              <Button type="submit" size="sm" variant="outline">
+                {custom.apply}
+              </Button>
+            </Fragment>
+          </Form>
         </details>
       )}
     </div>

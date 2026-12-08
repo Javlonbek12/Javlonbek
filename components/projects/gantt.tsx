@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { addDays, daysBetween, formatDay, fromDateString } from "@/lib/dates";
 import { t, dateFormat } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -131,8 +132,9 @@ export function Gantt({
             );
             const bar = ganttBar(phase, from);
             return (
-              <details
+              <RememberedDetails
                 key={phase.id ?? "none"}
+                remember={`phase:${phase.id ?? "none"}`}
                 className="group border-b last:border-b-0"
                 open={phase.state === "late" || phase.state === "active"}
               >
@@ -232,7 +234,7 @@ export function Gantt({
                     </div>
                   );
                 })}
-              </details>
+              </RememberedDetails>
             );
           })}
         </div>

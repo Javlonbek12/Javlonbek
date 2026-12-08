@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { db } from "@/lib/db";
 import { t } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { canManagePlanograms } from "@/modules/planograms/access";
@@ -96,6 +97,7 @@ export default async function PlanogramsPage({ searchParams }: PageProps<"/plano
         {/* Search by title as you type, the equipment at once; the other filters stay. */}
         <AutoSubmitForm
           action="/planograms"
+          query={sortedQuery(params)}
           className="flex min-w-0 flex-1 basis-48 flex-wrap gap-2"
         >
           {filter !== "all" && <input type="hidden" name="status" value={filter} />}

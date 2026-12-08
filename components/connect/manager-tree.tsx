@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { t } from "@/lib/i18n";
 import { flattenTree, type ManagerTree, type TreeNode } from "@/modules/connect/hierarchy";
 import { titleKey } from "@/modules/connect/parse";
@@ -112,7 +113,7 @@ export function ManagerTreeView({
           <Node key={node.key} node={node} open {...props} />
         ))}
         {idle > 0 && (
-          <details className="mt-3 rounded-xl border p-3">
+          <RememberedDetails remember="idle" className="mt-3 rounded-xl border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {t("connect.manager.idle")} · {idle}
             </summary>
@@ -122,7 +123,7 @@ export function ManagerTreeView({
             {tree.idle.map((node) => (
               <Node key={node.key} node={node} open={false} {...props} />
             ))}
-          </details>
+          </RememberedDetails>
         )}
       </div>
     </div>
@@ -161,7 +162,11 @@ function Node({ node, open, ...props }: Props & { node: TreeNode; open: boolean 
     );
   }
   return (
-    <details open={open} className="border-b last:border-b-0">
+    <RememberedDetails
+      remember={`manager:${node.key}`}
+      open={open}
+      className="border-b last:border-b-0"
+    >
       <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         <RowCells
           depth={node.depth}
@@ -184,7 +189,7 @@ function Node({ node, open, ...props }: Props & { node: TreeNode; open: boolean 
       {node.children.map((child) => (
         <Node key={child.key} node={child} open={node.children.length === 1} {...props} />
       ))}
-    </details>
+    </RememberedDetails>
   );
 }
 

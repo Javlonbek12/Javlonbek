@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription } from "@/components/ui/card";
 import { InfoHint } from "@/components/ui/info-hint";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { addDays, daysBetween, formatDay, formatDayLong } from "@/lib/dates";
 import { getEnv } from "@/lib/env";
 import { t } from "@/lib/i18n";
@@ -617,7 +618,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             <p className="text-muted-foreground text-xs">
               {t("home.today.weekBefore", { count: stats.doneSameDaysLastWeek })}
             </p>
-            <details>
+            <RememberedDetails remember="chart">
               <summary className="text-primary cursor-pointer text-sm font-medium">
                 {t("home.today.chart")}
               </summary>
@@ -627,7 +628,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
                 </CardDescription>
                 <WeekBars weeks={weeks} />
               </div>
-            </details>
+            </RememberedDetails>
           </Card>
 
           {projects.length > 0 && (

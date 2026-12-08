@@ -26,7 +26,7 @@ describe("AutoSubmitForm", () => {
 
   function setUp() {
     render(
-      <AutoSubmitForm action="/planograms">
+      <AutoSubmitForm action="/planograms" query="">
         <input name="q" aria-label="Название" />
         <select name="equipment" aria-label="Оборудование" defaultValue="">
           <option value="">Всё</option>

@@ -233,6 +233,7 @@ describe("S&OP", () => {
           baseline={null}
           markAction={noop}
           timeZone="Asia/Tashkent"
+          pageQuery=""
         />,
       );
     };
@@ -484,6 +485,7 @@ describe("S&OP", () => {
         newer={final.id}
         comparison={comparison}
         accuracy={accuracy}
+        pageQuery=""
       />,
     );
     expect(screen.getByText("Сверка финала 1:1")).toBeInTheDocument();

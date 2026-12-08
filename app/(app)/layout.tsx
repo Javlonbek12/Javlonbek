@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { AppNav, MobileHeader, TopBar } from "@/components/app-nav";
+import { BackScroll } from "@/components/back-scroll";
 import { DocumentTitle } from "@/components/document-title";
 import { HelpButton } from "@/components/help/help-button";
 import { NavigationProgress } from "@/components/navigation-progress";
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <NavigationProgress />
       </Suspense>
       <DocumentTitle />
+      <BackScroll />
       <MobileHeader {...bars} extra={<HelpButton className="size-9 border-transparent" />} />
       <AppNav
         role={user.role}

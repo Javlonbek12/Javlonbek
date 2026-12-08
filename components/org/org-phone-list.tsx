@@ -2,9 +2,10 @@
 
 import { Search } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 
 import { useT } from "@/components/locale-provider";
+import { RememberedDetails } from "@/components/ui/remembered-details";
+import { useUrlText } from "@/components/ui/url-state";
 import { cn } from "@/lib/utils";
 import type { OrgTreeNode } from "@/modules/org/service";
 
@@ -60,8 +61,9 @@ function Level({ nodes, load, depth }: { nodes: OrgTreeNode[]; load: Load; depth
         return (
           <li key={node.id} className="py-1">
             {node.children.length > 0 ? (
-              // The first two levels open, deeper ones folded.
-              <details open={depth < 1}>
+              // The first two levels open, deeper ones folded; a branch the user unfolded stays so
+              // after «Назад».
+              <RememberedDetails remember={`org:${node.id}`} open={depth < 1}>
                 <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                   <span className="flex items-start gap-1.5">
                     <span className="text-muted-foreground w-3 text-xs">▸</span>
@@ -74,7 +76,7 @@ function Level({ nodes, load, depth }: { nodes: OrgTreeNode[]; load: Load; depth
                 <div className="mt-1 ml-1">
                   <Level nodes={node.children} load={load} depth={depth + 1} />
                 </div>
-              </details>
+              </RememberedDetails>
             ) : (
               <span className="flex items-start gap-1.5">
                 <span className="w-3" />
@@ -111,8 +113,12 @@ export function OrgPhoneList({
   chart: React.ReactNode;
 }) {
   const t = useT();
-  const [query, setQuery] = useState("");
-  const [showChart, setShowChart] = useState(false);
+  // Both in the address (?q=, ?chart=1): «Назад» from a person's card finds the list as it was.
+  // The page builds the chart's buttons with `chart` kept, so it goes through the server.
+  const [query, setQuery] = useUrlText("q");
+  const [chartParam, setChartParam] = useUrlText("chart", { server: true });
+  const showChart = chartParam === "1";
+  const setShowChart = (on: boolean) => setChartParam(on ? "1" : "");
   const q = query.trim().toLowerCase();
   const found = q
     ? flatten(roots).filter(({ node }) =>

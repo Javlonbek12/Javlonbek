@@ -73,17 +73,18 @@ describe("RoutesSection", () => {
     render(<RoutesSection block={block("exec")} />);
     expect(screen.getByRole("heading", { name: "Маршруты и дисциплина" })).toBeInTheDocument();
     expect(screen.getByText(/Данные маршрутов по 15 нояб/)).toBeInTheDocument();
-    // The switch keeps the level and the period.
+    // The switch keeps the level and the period, and leads back to the block (not to the top).
     const staff = screen.getByRole("navigation", { name: "Чьи маршруты" });
     expect(
       within(staff)
         .getAllByRole("link")
         .map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]),
     ).toEqual([
-      ["Все", "/connect?view=exec&from=2026-11-09&to=2026-11-15", "true"],
-      ["TSM", "/connect?view=exec&from=2026-11-09&to=2026-11-15&staff=TSM", null],
-      ["DR", "/connect?view=exec&from=2026-11-09&to=2026-11-15&staff=DR", null],
+      ["Все", "/connect?view=exec&from=2026-11-09&to=2026-11-15#routes", "true"],
+      ["TSM", "/connect?view=exec&from=2026-11-09&to=2026-11-15&staff=TSM#routes", null],
+      ["DR", "/connect?view=exec&from=2026-11-09&to=2026-11-15&staff=DR#routes", null],
     ]);
+    expect(staff.closest("#routes")).not.toBeNull();
     expect(screen.getAllByText("Посещаемость").length).toBeGreaterThan(0);
     expect(screen.getByText("Hit rate DR")).toBeInTheDocument();
     expect(screen.getByText("По дням")).toBeInTheDocument();

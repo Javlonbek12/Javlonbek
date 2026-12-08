@@ -1,3 +1,4 @@
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { cases, monthLabel } from "@/modules/sop/texts";
@@ -218,7 +219,7 @@ export function PsiChart({ months, title }: { months: ChartMonth[]; title: strin
           </li>
         ))}
       </ul>
-      <details className="text-sm">
+      <RememberedDetails remember={`chart-table:${title}`} className="text-sm">
         <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-xs underline underline-offset-2">
           {t("sop.overview.chart.table")}
         </summary>
@@ -256,7 +257,7 @@ export function PsiChart({ months, title }: { months: ChartMonth[]; title: strin
             </tbody>
           </table>
         </div>
-      </details>
+      </RememberedDetails>
     </figure>
   );
 }

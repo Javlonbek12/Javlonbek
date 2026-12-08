@@ -9,8 +9,10 @@ import { AutoSubmitForm } from "@/components/ui/auto-submit-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
 import { NativeSelect } from "@/components/ui/native-select";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { formatDay, toDateString } from "@/lib/dates";
 import { t, type TranslationKey } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { displayName } from "@/modules/core/users/display-name";
@@ -246,7 +248,7 @@ export default async function DistributionStockPage({
           ]}
         />
         {used.length > 0 && (
-          <details>
+          <RememberedDetails remember="by-item">
             <summary className="text-primary cursor-pointer text-sm">
               {t("dist.shipping.byItem")}
             </summary>
@@ -263,7 +265,7 @@ export default async function DistributionStockPage({
                   ],
                 }))}
             />
-          </details>
+          </RememberedDetails>
         )}
       </Section>
 
@@ -271,7 +273,11 @@ export default async function DistributionStockPage({
         <Section title={t("dist.stock.history")}>
           {used.length > 0 && (
             // The choice applies at once; the page keeps its scroll, so the journal stays in view.
-            <AutoSubmitForm action="/distribution/stock" className="flex flex-wrap items-end gap-2">
+            <AutoSubmitForm
+              action="/distribution/stock"
+              query={sortedQuery(query)}
+              className="flex flex-wrap items-end gap-2"
+            >
               {filter !== "all" && <input type="hidden" name="show" value={filter} />}
               <label className="flex min-w-0 flex-col gap-1 text-sm">
                 {t("dist.shipping.journalFilter")}
@@ -294,7 +300,7 @@ export default async function DistributionStockPage({
                 const first = lines[0]!;
                 return (
                   <li key={first.id}>
-                    <details className="group">
+                    <RememberedDetails remember={`shipment:${first.id}`} className="group">
                       <summary className="hover:bg-accent/40 flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
                         <span className="tabular-nums">
                           {formatDay(toDateString(first.shippedOn))}
@@ -352,7 +358,7 @@ export default async function DistributionStockPage({
                           </li>
                         ))}
                       </ul>
-                    </details>
+                    </RememberedDetails>
                   </li>
                 );
               })}

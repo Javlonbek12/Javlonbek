@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { UrlForm } from "@/components/ui/url-form";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { coverFlags, type CoverMonth, type SkuStats } from "@/modules/sop/calc";
@@ -42,6 +43,7 @@ export function StockView({
   closed,
   horizon,
   settings,
+  pageQuery,
 }: {
   // The SKUs after the filter, and all of them (for the counts of the pills).
   stats: SkuStats[];
@@ -51,6 +53,8 @@ export function StockView({
   closed: string | null;
   horizon: string[];
   settings: SopSettings;
+  // The page's query, sorted (lib/url-query.ts): the filter form follows it (see UrlForm).
+  pageQuery: string;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -66,7 +70,11 @@ export function StockView({
             count: all.filter((s) => inStockView(s, key)).length,
           }))}
         />
-        <form action="/sop/stock" className="flex flex-wrap items-center gap-2">
+        <UrlForm
+          action="/sop/stock"
+          query={pageQuery}
+          className="flex flex-wrap items-center gap-2"
+        >
           {view !== "all" && <input type="hidden" name="view" value={view} />}
           <Input
             name="q"
@@ -81,7 +89,7 @@ export function StockView({
           <span className="text-muted-foreground text-sm">
             {t("sop.stock.count", { count: stats.length })}
           </span>
-        </form>
+        </UrlForm>
         <p className="text-muted-foreground text-xs">
           {t("sop.stock.legend", {
             entityMin: settings.entityMin,

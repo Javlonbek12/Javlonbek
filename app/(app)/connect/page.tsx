@@ -16,6 +16,7 @@ import { PeriodPicker } from "@/components/ui/period-picker";
 import { Segmented } from "@/components/ui/segmented";
 import { todayInTimezone } from "@/lib/dates";
 import { dateFormat, t } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { findGaps, periodGaps } from "@/modules/connect/date-gaps";
 import {
   buildConnectReport,
@@ -75,8 +76,9 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
   const today = todayInTimezone(timezone);
   const access = await loadConnectAccess();
   const links = access.people;
+  const params = await searchParams;
   const { query, own } = scopeConnectQuery(
-    parseConnectQuery(await searchParams, canLead),
+    parseConnectQuery(params, canLead),
     canLead,
     links,
     user.id,
@@ -243,7 +245,11 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
               }}
             />
             {choosePerson ? (
-              <AutoSubmitForm action="/connect" className="flex flex-wrap items-end gap-2 text-sm">
+              <AutoSubmitForm
+                action="/connect"
+                query={sortedQuery(params)}
+                className="flex flex-wrap items-end gap-2 text-sm"
+              >
                 <input type="hidden" name="view" value="executor" />
                 {q.preset && <input type="hidden" name="preset" value={q.preset} />}
                 {q.from && <input type="hidden" name="from" value={q.from} />}

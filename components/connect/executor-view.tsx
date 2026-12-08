@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { formatDay } from "@/lib/dates";
 import { t } from "@/lib/i18n";
 import { formatMoney, formatNumber, linkOf, type ConnectReport } from "@/modules/connect/report";
@@ -285,7 +286,7 @@ export function ExecutorView({
           />
         )}
         {d.notVisited.length > 0 && (
-          <details className="rounded-xl border p-3">
+          <RememberedDetails remember="notVisited" className="rounded-xl border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {t("connect.executor.notVisited")} · {d.notVisited.length}
             </summary>
@@ -296,10 +297,10 @@ export function ExecutorView({
                 </li>
               ))}
             </ul>
-          </details>
+          </RememberedDetails>
         )}
         {d.withoutVisit.length > 0 && (
-          <details className="rounded-xl border p-3">
+          <RememberedDetails remember="withoutVisit" className="rounded-xl border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {t("connect.executor.withoutVisit")} · {d.withoutVisit.length}
             </summary>
@@ -313,10 +314,10 @@ export function ExecutorView({
                 </li>
               ))}
             </ul>
-          </details>
+          </RememberedDetails>
         )}
         {d.duplicates.length > 0 && (
-          <details className="rounded-xl border p-3">
+          <RememberedDetails remember="duplicates" className="rounded-xl border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {t("connect.executor.duplicates")} · {d.duplicates.length}
             </summary>
@@ -337,7 +338,7 @@ export function ExecutorView({
                 </li>
               ))}
             </ul>
-          </details>
+          </RememberedDetails>
         )}
       </VisitsSection>
 
@@ -384,7 +385,7 @@ export function ExecutorView({
           </>
         )}
         {d.unsold.length > 0 && (
-          <details className="rounded-xl border p-3">
+          <RememberedDetails remember="unsold" className="rounded-xl border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               {t("connect.executor.unsold")} · {d.unsold.length}
             </summary>
@@ -419,7 +420,7 @@ export function ExecutorView({
                 ]}
               />
             </div>
-          </details>
+          </RememberedDetails>
         )}
         {insights && href && s.oos.checked > 0 && (
           <RecoveryBlock

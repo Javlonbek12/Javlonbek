@@ -29,6 +29,7 @@ import { TaskTableRow } from "@/components/tasks/task-table-row";
 import { NativeSelect } from "@/components/ui/native-select";
 import { TaskStatus } from "@/lib/generated/prisma/enums";
 import { t } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { getUserToday } from "@/modules/core/settings/service";
@@ -224,6 +225,7 @@ export default async function TaskListPage({ searchParams }: PageProps<"/tasks">
       <QuickUndo user={user} taskId={doneId} back={here} />
       {/* Filters live in the address: the form navigates, the list is drawn on the server. */}
       <TaskFilterForm
+        query={sortedQuery(params)}
         q={filters.q}
         activeCount={chosen.length}
         hidden={{ due: filters.due, ...(filters.person ? {} : { scope: filters.scope }) }}

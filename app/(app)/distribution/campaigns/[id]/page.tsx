@@ -12,6 +12,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { db } from "@/lib/db";
 import { dateFormat, t, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -766,7 +767,7 @@ export default async function DistributionCampaignPage({
                 ],
               }))}
             />
-            <details>
+            <RememberedDetails remember="by-tsm">
               <summary className="text-primary cursor-pointer text-sm">
                 {t("dist.campaign.byTsm")}
               </summary>
@@ -792,7 +793,7 @@ export default async function DistributionCampaignPage({
                   })),
                 )}
               />
-            </details>
+            </RememberedDetails>
           </>
         )}
         <div className="flex flex-wrap items-end gap-3">
@@ -883,7 +884,8 @@ function Stepper({ c }: { c: NonNullable<Awaited<ReturnType<typeof loadCampaign>
 }
 
 // One step of the campaign: folded into a line with its result, or open. The current step is
-// marked; a link to the step (#prices) opens it (OpenOnHash).
+// marked; a link to the step (#prices) opens it (OpenOnHash). A step the user opened or folded
+// stays so after «Назад».
 function Step({
   id,
   n,
@@ -906,7 +908,8 @@ function Step({
   children: ReactNode;
 }) {
   return (
-    <details
+    <RememberedDetails
+      remember={`step:${id}`}
       id={id}
       open={open}
       className={cn(
@@ -939,7 +942,7 @@ function Step({
         {hint && <p className="text-muted-foreground text-sm">{hint}</p>}
         {children}
       </div>
-    </details>
+    </RememberedDetails>
   );
 }
 

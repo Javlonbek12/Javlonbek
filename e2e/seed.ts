@@ -1,6 +1,10 @@
 // The e2e accounts (run by the global setup with tsx, before `prisma db seed`, which needs an owner
-// for the demo planograms).
+// for the demo planograms), and the synthetic Connect samples (2–8.11.2026) loaded as data, so
+// «Аналитика Connect» has its levels and blocks.
 import { db } from "@/lib/db";
+import { CONNECT_SAMPLES, connectSampleWorkbook, SAMPLE_MARK } from "@/modules/connect/samples";
+import { importConnectFiles } from "@/modules/connect/service";
+import { withAccess } from "@/modules/core/access/actor";
 
 import { ACCOUNTS, assertTestDatabase } from "./env";
 
@@ -15,6 +19,19 @@ async function main() {
       },
     });
   }
+  // The samples with their mark taken off: rows as a person would load them.
+  const samples = CONNECT_SAMPLES.map((sample) => ({
+    ...sample,
+    rows: sample.rows.map((row) =>
+      row.map((cell) => (typeof cell === "string" ? cell.replace(SAMPLE_MARK, "").trim() : cell)),
+    ),
+  }));
+  const owner = await db.user.findUniqueOrThrow({
+    where: { telegramId: BigInt(ACCOUNTS.desktop.telegramId) },
+  });
+  await importConnectFiles(await withAccess(owner), [
+    { name: "connect.xlsx", buffer: await connectSampleWorkbook({ samples }) },
+  ]);
 }
 
 main()

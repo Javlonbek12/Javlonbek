@@ -175,6 +175,7 @@ export function SourceTags({ sources }: { sources: readonly DataSource[] }) {
 }
 
 export function Section({
+  id,
   title,
   hint,
   children,
@@ -183,6 +184,8 @@ export function Section({
   action,
   sources,
 }: {
+  // An anchor: a switch inside the block links back to it, so the page doesn't jump to the top.
+  id?: string;
   title: string;
   hint?: string;
   children: ReactNode;
@@ -197,6 +200,7 @@ export function Section({
 }) {
   return (
     <Card
+      id={id}
       className={cn("min-w-0 scroll-mt-20 gap-3", className)}
       {...(nav === false ? {} : { [SECTION_ATTRIBUTE]: nav ?? title })}
     >

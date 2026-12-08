@@ -4,6 +4,7 @@ import { Section } from "@/components/connect/parts";
 import { fmt } from "@/components/distribution/parts";
 import { EquipmentSketch, rowsOf } from "@/components/distribution/sketch";
 import { Button } from "@/components/ui/button";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { db } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -45,12 +46,12 @@ export default async function EquipmentTypesPage() {
           <Section key={group} title={group}>
             <div className={grid}>{types.filter(used).map((type) => card(type))}</div>
             {empty.length > 0 && (
-              <details>
+              <RememberedDetails remember="unused">
                 <summary className="text-primary cursor-pointer text-sm">
                   {t("equip.unusedTypes", { count: empty.length })}
                 </summary>
                 <div className={cn(grid, "mt-3")}>{empty.map((type) => card(type))}</div>
-              </details>
+              </RememberedDetails>
             )}
           </Section>
         );

@@ -93,10 +93,13 @@ export default async function StructurePage({ searchParams }: PageProps<"/team/s
   const notPlaced = editable
     ? users.filter((u) => !u.deactivatedAt && !placed.has(u.id)).map((u) => displayName(u))
     : [];
+  // The chart's own buttons keep what the phone list was showing (the chart open, the search).
   const chartHref = (next: { edit?: boolean; collapse?: boolean }) => {
     const query = new URLSearchParams();
     if (next.edit ?? edit) query.set("edit", "1");
     if (next.collapse ?? collapsed) query.set("collapse", "1");
+    if (params.chart === "1") query.set("chart", "1");
+    if (typeof params.q === "string" && params.q) query.set("q", params.q);
     return `/team/structure${query.size ? `?${query}` : ""}`;
   };
   const chart = (

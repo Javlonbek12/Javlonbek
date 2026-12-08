@@ -8,11 +8,14 @@ import { AutoSubmitForm } from "@/components/ui/auto-submit-form";
 // The team search works as you type (after a short pause), like the task list: no «Показать».
 // `children`: more filters of the same form (a select applies at once).
 export function TeamSearch({
+  query,
   q,
   hidden,
   placeholder,
   children,
 }: {
+  // The page's query, sorted (lib/url-query.ts): see UrlForm.
+  query: string;
   q: string;
   hidden: Record<string, string>;
   placeholder?: string;
@@ -24,6 +27,7 @@ export function TeamSearch({
     // At least 16rem wide: on a phone the list/cards switch goes to the next line instead.
     <AutoSubmitForm
       action="/team"
+      query={query}
       className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-2"
     >
       {Object.entries(hidden).map(([name, value]) => (

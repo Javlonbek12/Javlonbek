@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { PeriodPicker } from "@/components/ui/period-picker";
 import { Segmented } from "@/components/ui/segmented";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import {
   addDays,
   addMonths,
@@ -366,7 +367,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/content"
       )}
 
       {/* Phones: the numbers as one row of chips; the lists open on a tap. */}
-      <details className="md:hidden">
+      <RememberedDetails remember="attention" className="md:hidden">
         <summary className="flex cursor-pointer list-none flex-wrap gap-1.5 [&::-webkit-details-marker]:hidden">
           {cards.map((c) => (
             <span
@@ -394,7 +395,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/content"
             />
           ))}
         </div>
-      </details>
+      </RememberedDetails>
       <div
         className={cn(
           "hidden gap-3 md:grid",
