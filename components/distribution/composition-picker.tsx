@@ -1,10 +1,12 @@
 "use client";
 
 import { LayoutGrid, List } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { useT } from "@/components/locale-provider";
 import { Input } from "@/components/ui/input";
+import { remember, useRemembered } from "@/lib/session-memory";
 import { cn } from "@/lib/utils";
 
 import { EquipmentSketch, type SketchKind } from "./sketch";
@@ -60,7 +62,11 @@ export function CompositionPicker({
   disabled: boolean;
 }) {
   const t = useT();
-  const [view, setView] = useState<"visual" | "list">("visual");
+  // «Визуально / Списком» is kept for this campaign's page in this tab: «Назад» from another page
+  // finds the same view (the picker sits in a form, so not in the address).
+  const viewKey = `composition-view:${usePathname()}`;
+  const view = useRemembered(viewKey) === "list" ? "list" : "visual";
+  const setView = (next: "visual" | "list") => remember(viewKey, next === "list" ? next : null);
   const [selected, setSelected] = useState(initial.selected);
   const [perUnit, setPerUnit] = useState(initial.perUnit);
   const [reserve, setReserve] = useState(String(Math.round(initial.reservePct * 1000) / 10));

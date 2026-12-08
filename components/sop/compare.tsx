@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
+import { UrlForm } from "@/components/ui/url-form";
 import { formatNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export function CompareView({
   newer,
   comparison,
   accuracy,
+  pageQuery,
 }: {
   options: CompareOption[];
   older: string | null;
@@ -34,10 +36,12 @@ export function CompareView({
   // Null: fewer than two uploads, or the same one chosen twice.
   comparison: Comparison | null;
   accuracy: Accuracy | null;
+  // The page's query, sorted (lib/url-query.ts): the filter form follows it (see UrlForm).
+  pageQuery: string;
 }) {
   const picker = (
     <Card className="gap-3">
-      <form action="/sop/compare" className="flex flex-wrap items-end gap-3">
+      <UrlForm action="/sop/compare" query={pageQuery} className="flex flex-wrap items-end gap-3">
         {(["older", "newer"] as const).map((side) => (
           <label key={side} className="flex min-w-0 flex-col gap-1 text-xs">
             <span className="text-muted-foreground">{t(`sop.compare.${side}`)}</span>
@@ -57,7 +61,7 @@ export function CompareView({
         <Button type="submit" variant="outline">
           {t("sop.compare.show")}
         </Button>
-      </form>
+      </UrlForm>
     </Card>
   );
   if (options.length < 2)

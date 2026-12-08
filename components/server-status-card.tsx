@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 
 import { RefreshButton } from "@/components/settings/refresh-button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { intlLocale, t } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -182,7 +183,7 @@ export async function ServerStatusCard({ timezone }: { timezone: string }) {
         )}
       </div>
 
-      <details className="text-sm">
+      <RememberedDetails remember="server-details" className="text-sm">
         <summary className="text-muted-foreground w-fit cursor-pointer hover:underline">
           {t("settings.server.details")}
         </summary>
@@ -243,7 +244,7 @@ export async function ServerStatusCard({ timezone }: { timezone: string }) {
           )}
           <p className="text-xs">{t("settings.server.more")}</p>
         </div>
-      </details>
+      </RememberedDetails>
     </Card>
   );
 }

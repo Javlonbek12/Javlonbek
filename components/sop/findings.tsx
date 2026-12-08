@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { UrlForm } from "@/components/ui/url-form";
 import { dateFormat, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FindingsFilter } from "@/modules/sop/filter";
@@ -167,6 +168,7 @@ export function FindingsView({
   baseline,
   markAction,
   timeZone,
+  pageQuery,
 }: {
   // The findings after the filter, and all of them (for the counts of the filter's pills).
   findings: Finding[];
@@ -181,6 +183,8 @@ export function FindingsView({
   baseline: string | null;
   markAction: MarkAction;
   timeZone: string;
+  // The page's query, sorted (lib/url-query.ts): the filter form follows it (see UrlForm).
+  pageQuery: string;
 }) {
   const query = {
     severity: filter.severity ?? undefined,
@@ -218,7 +222,13 @@ export function FindingsView({
             })),
           ]}
         />
-        <form action="/sop/findings" className="flex flex-wrap items-end gap-2">
+        {/* In the address, without a reload: «Назад» and a link give the same list, and the
+            page keeps its place. */}
+        <UrlForm
+          action="/sop/findings"
+          query={pageQuery}
+          className="flex flex-wrap items-end gap-2"
+        >
           {filter.severity && <input type="hidden" name="severity" value={filter.severity} />}
           {filter.item && <input type="hidden" name="item" value={filter.item} />}
           {filter.sku && <input type="hidden" name="sku" value={filter.sku} />}
@@ -263,7 +273,7 @@ export function FindingsView({
               {t("sop.findings.filters.reset")}
             </Link>
           )}
-        </form>
+        </UrlForm>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span>{t("sop.findings.count", { count: findings.length, open })}</span>
           {filter.item && <Chip>{t("sop.findings.filters.checklist", { item: filter.item })}</Chip>}

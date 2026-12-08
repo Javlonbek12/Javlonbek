@@ -2,6 +2,7 @@ import { CircleCheck, Download, FileSpreadsheet, TriangleAlert } from "lucide-re
 
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { Textarea } from "@/components/ui/textarea";
 import type { ConnectKind } from "@/lib/generated/prisma/enums";
 import { formatNumber } from "@/lib/format";
@@ -122,7 +123,7 @@ export function DatesCard({
         </div>
       )}
       {!empty && older.length > 0 && (
-        <details className="text-sm">
+        <RememberedDetails remember="older-dates" className="text-sm">
           <summary className="text-muted-foreground cursor-pointer text-xs">
             {t("connectData.dates.older", { count: older.length })}
           </summary>
@@ -131,7 +132,7 @@ export function DatesCard({
               <GapItem key={i} gap={gap} today={today} note />
             ))}
           </ul>
-        </details>
+        </RememberedDetails>
       )}
     </Card>
   );

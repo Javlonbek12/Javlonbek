@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CardDescription } from "@/components/ui/card";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { formatNumber } from "@/lib/format";
 import { dateFormat, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -277,14 +278,14 @@ export function OrderView({
                     </div>
                   ))}
                 </div>
-                <details>
+                <RememberedDetails remember={`how:${hint.key}`}>
                   <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer text-xs underline underline-offset-2">
                     {t("sop.order.hints.how")}
                   </summary>
                   <div className="mt-1.5">
                     <HintMath hint={hint} settings={settings} />
                   </div>
-                </details>
+                </RememberedDetails>
               </li>
             ))}
           </ul>

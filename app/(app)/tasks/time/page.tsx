@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { PeriodPicker } from "@/components/ui/period-picker";
 import { Progress } from "@/components/ui/progress";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { todayInTimezone } from "@/lib/dates";
 import { t } from "@/lib/i18n";
 import { requireUser } from "@/modules/core/auth/current-user";
@@ -117,7 +118,7 @@ export default async function TimeReportPage({ searchParams }: PageProps<"/tasks
             const percent = Math.round((person.minutes / report.totalMinutes) * 100);
             return (
               <Card key={person.id} className="gap-2 p-0">
-                <details className="group">
+                <RememberedDetails remember={`person:${person.id}`} className="group">
                   <summary className="flex cursor-pointer list-none flex-col gap-2 p-4 [&::-webkit-details-marker]:hidden">
                     <span className="flex flex-wrap items-baseline justify-between gap-2">
                       <CardTitle className="text-base">{person.name}</CardTitle>
@@ -160,7 +161,7 @@ export default async function TimeReportPage({ searchParams }: PageProps<"/tasks
                       </li>
                     ))}
                   </ul>
-                </details>
+                </RememberedDetails>
               </Card>
             );
           })}

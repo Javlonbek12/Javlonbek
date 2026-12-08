@@ -13,17 +13,19 @@ import {
   Timer,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useT } from "@/components/locale-provider";
 import type { TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { viewHref } from "@/modules/tasks/view-links";
 
 // Two kinds of tabs: the work («Задачи», «Ждут решения», «Планы», «Время») and, inside «Задачи»,
 // the way to look at the same tasks («Вид: Список / Доска / Календарь / Таймлайн»). Every view
-// opens with the «Чьи задачи» chosen last (remembered per person).
+// opens with the «Чьи задачи» chosen last (remembered per person); switching the view keeps the
+// filters the next view understands (modules/tasks/view-links.ts).
 const WORK = [
   { href: "/tasks", key: "tasks.views.tasks", short: "tasks.views.tasks", icon: ListChecks },
   {
@@ -65,6 +67,7 @@ export function TaskTabs({ decisions }: { decisions: number }) {
   const t = useT();
   const pathname = usePathname();
   const router = useRouter();
+  const query = useSearchParams();
   const [viewsOpen, setViewsOpen] = useState(false);
   const view = VIEWS.find((v) => v.href === pathname);
   const workActive = (href: string) =>
@@ -154,7 +157,7 @@ export function TaskTabs({ decisions }: { decisions: number }) {
                   {VIEWS.map(({ href, key, icon: Icon }) => (
                     <li key={href}>
                       <Link
-                        href={href}
+                        href={viewHref(href, query)}
                         onClick={() => setViewsOpen(false)}
                         aria-current={href === view.href ? "page" : undefined}
                         className={cn(
@@ -176,7 +179,7 @@ export function TaskTabs({ decisions }: { decisions: number }) {
                 {VIEWS.map(({ href, key, icon: Icon }) => (
                   <li key={href}>
                     <Link
-                      href={href}
+                      href={viewHref(href, query)}
                       aria-current={href === view.href ? "page" : undefined}
                       title={t(key)}
                       className={cn(

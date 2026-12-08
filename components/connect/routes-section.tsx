@@ -34,6 +34,9 @@ import { ZoneSalesSection } from "./zone-sales";
 // whole picture (totals, days, weekdays, the DRs' matrix, organizations), managers their zones
 // with the change against the period before and the stores to act on, an executor their zone.
 
+// The block's anchor: «Чьи маршруты» links back to it, so the page stays at the block.
+const ROUTES_ANCHOR = "routes";
+
 const percent = (value: number | null) => (value === null ? "—" : `${decimal(value)}%`);
 
 // «▲ 1,4 п.п.» / «▼ 2 п.п.»: the change against the previous period.
@@ -261,6 +264,7 @@ export function RoutesSection({
   return (
     <>
       <Section
+        id={ROUTES_ANCHOR}
         sources={["smartup"]}
         title={t("connect.routes.title")}
         hint={t("connect.routes.hint")}
@@ -272,7 +276,8 @@ export function RoutesSection({
             items={STAFF_FILTERS.map((staff) => ({
               key: staff,
               label: t(`connect.routes.staff.${staff}`),
-              href: connectHref("/connect", block.query, { staff: staff === "all" ? null : staff }),
+              // Back to this block, not to the top of the page.
+              href: `${connectHref("/connect", block.query, { staff: staff === "all" ? null : staff })}#${ROUTES_ANCHOR}`,
               active: staff === block.staff,
             }))}
           />

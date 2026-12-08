@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useLocale, useT } from "@/components/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useUrlText } from "@/components/ui/url-state";
 import { fromDateString } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { priceListDate } from "@/modules/planograms/price-status";
@@ -14,7 +15,8 @@ const group = (value: number) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, 
 
 // Every SKU with its price. Editable: each price is a field, changed ones are marked and counted;
 // the form goes to `action` with the fields as price.<skuId>. `head` holds the form's own fields
-// (the new list's name and date), `submit` the button's words.
+// (the new list's name and date), `submit` the button's words. The search above the table is kept
+// in the address (`?q=`), so «Назад» from another page finds the table filtered as it was.
 export function PriceTable({
   rows,
   editable,
@@ -32,7 +34,7 @@ export function PriceTable({
 }) {
   const t = useT();
   const locale = useLocale();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useUrlText("q");
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(rows.map((r) => [r.skuId, r.price === null ? "" : String(r.price)])),
   );

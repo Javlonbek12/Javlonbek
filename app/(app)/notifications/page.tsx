@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { addDays, formatDayLong, todayInTimezone } from "@/lib/dates";
 import { t } from "@/lib/i18n";
 import { formatTime } from "@/lib/time";
@@ -142,7 +143,7 @@ function GroupRow({
   const unread = items.filter((n) => !n.readAt);
   return (
     <li className="px-3 py-2.5">
-      <details>
+      <RememberedDetails remember={`group:${first.id}`}>
         <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
           <Dot on={unread.length > 0} />
           <NotificationIcon type={first.type} />
@@ -176,7 +177,7 @@ function GroupRow({
             </Button>
           </form>
         )}
-      </details>
+      </RememberedDetails>
     </li>
   );
 }

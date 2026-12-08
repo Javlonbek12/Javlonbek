@@ -1,6 +1,7 @@
 import { SopEmpty } from "@/components/sop/empty";
 import { FindingsView } from "@/components/sop/findings";
 import { t } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { getSettings } from "@/modules/core/settings/service";
 import { filterFindings, parseFindingsFilter } from "@/modules/sop/filter";
@@ -40,6 +41,7 @@ export default async function SopFindingsPage({ searchParams }: PageProps<"/sop/
       }
       markAction={markSopFindingAction}
       timeZone={timezone}
+      pageQuery={sortedQuery(params)}
     />
   );
 }

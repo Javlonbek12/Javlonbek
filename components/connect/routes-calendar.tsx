@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { fromDateString } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { dateFormat, t } from "@/lib/i18n";
@@ -78,9 +80,9 @@ export function RoutesCalendar({
                 <tr key={z.zone} className="print:break-inside-avoid">
                   <th className="bg-card sticky left-0 z-10 max-w-44 px-1 py-0.5 text-left font-normal">
                     {href ? (
-                      <a href={href(z.zone)} className="hover:text-primary block truncate">
+                      <Link href={href(z.zone)} className="hover:text-primary block truncate">
                         <TsmName code={z.zone} name={z.person} />
-                      </a>
+                      </Link>
                     ) : (
                       <TsmName code={z.zone} name={z.person} />
                     )}

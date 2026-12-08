@@ -7,6 +7,7 @@ import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { RememberedDetails } from "@/components/ui/remembered-details";
 import { db } from "@/lib/db";
 import { dateFormat, t, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -198,7 +199,7 @@ export default async function DistributionCampaignsPage({
             </div>
           </form>
 
-          <details className="border-t pt-3">
+          <RememberedDetails remember="other-orders" className="border-t pt-3">
             <summary className="text-muted-foreground cursor-pointer text-sm">
               {t("dist.orders.other")}
             </summary>
@@ -276,7 +277,7 @@ export default async function DistributionCampaignsPage({
                 </form>
               )}
             </div>
-          </details>
+          </RememberedDetails>
         </Section>
       )}
     </div>

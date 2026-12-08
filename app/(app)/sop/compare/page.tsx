@@ -1,5 +1,6 @@
 import { CompareView } from "@/components/sop/compare";
 import { dateFormat, t } from "@/lib/i18n";
+import { sortedQuery } from "@/lib/url-query";
 import { requireUser } from "@/modules/core/auth/current-user";
 import { getSettings } from "@/modules/core/settings/service";
 import { compareUploads, forecastAccuracy } from "@/modules/sop/compare";
@@ -52,6 +53,7 @@ export default async function SopComparePage({ searchParams }: PageProps<"/sop/c
       newer={newer?.id ?? null}
       comparison={sides ? compareUploads(...sides) : null}
       accuracy={sides ? forecastAccuracy(...sides) : null}
+      pageQuery={sortedQuery(params)}
     />
   );
 }

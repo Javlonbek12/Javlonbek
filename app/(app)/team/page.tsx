@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { sortedQuery } from "@/lib/url-query";
 import { requireModule } from "@/modules/core/access/guard";
 import { canUseModule } from "@/modules/core/access/actor";
 import { invitableRoles } from "@/modules/core/permissions";
@@ -244,6 +245,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <TeamSearch
+            query={sortedQuery(params)}
             q={search}
             placeholder={duties ? t("team.duties.search") : undefined}
             hidden={{

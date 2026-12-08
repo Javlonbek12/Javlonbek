@@ -1,5 +1,6 @@
 import { SopEmpty } from "@/components/sop/empty";
 import { StockView } from "@/components/sop/stock";
+import { sortedQuery } from "@/lib/url-query";
 import { filterStock, parseStockView } from "@/modules/sop/filter";
 import { loadSopData } from "@/modules/sop/load";
 
@@ -19,6 +20,7 @@ export default async function SopStockPage({ searchParams }: PageProps<"/sop/sto
       closed={report.months.closed}
       horizon={report.months.horizon}
       settings={data.settings}
+      pageQuery={sortedQuery(params)}
     />
   );
 }
