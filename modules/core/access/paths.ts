@@ -29,6 +29,7 @@ const SECTIONS: [prefix: string, modules: ConfigurableModule[], exact?: boolean]
   ["/content", ["content"]],
   ["/reports", ["reports"]],
   ["/connect", ["connect"]],
+  ["/launches", ["connect"]],
   ["/distribution", ["distribution"]],
   ["/sop", ["sop"]],
   ["/equipment", ["distribution", "planograms"]],

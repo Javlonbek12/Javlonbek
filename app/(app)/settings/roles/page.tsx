@@ -27,9 +27,13 @@ type Role = (typeof ROLES)[number];
 
 // Sections that have no switch of their own: they come with another one (the same rule as the
 // menu and the links, modules/core/access/paths.ts).
-const AUTO: { key: "equipment" | "contentAnalytics"; with: ConfigurableModule[] }[] = [
+const AUTO: {
+  key: "equipment" | "contentAnalytics" | "launches";
+  with: ConfigurableModule[];
+}[] = [
   { key: "equipment", with: ["distribution", "planograms"] },
   { key: "contentAnalytics", with: ["content"] },
+  { key: "launches", with: ["connect"] },
 ];
 
 export default async function RolesPage({ searchParams }: PageProps<"/settings/roles">) {

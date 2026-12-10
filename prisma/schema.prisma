@@ -1597,3 +1597,51 @@ model SopMark {
 
   @@unique([cycle, key])
 }
+
+// ============================================================
+// SKU launches («Запуски SKU»): Smart Up's «Конструктор отчётов по продажам», one month per
+// upload, stored apart from Connect's records (modules/launches)
+// ============================================================
+
+// One month of the export: its numbers for «Качество данных» and its rows as compact columns
+// (dictionaries and typed arrays, gzipped: modules/launches/codec.ts). Uploading the month again
+// replaces the row.
+model LaunchMonth {
+  // "YYYY-MM": the month most rows of the file are in.
+  month      String   @id
+  fileName   String
+  // The month the file's name says, when it says one.
+  nameMonth  String?
+  rows       Int
+  qty        Float
+  sellIn     Float
+  negatives  Int
+  // Rows left out: an unreadable date, a quantity that is not a number, a date of another month.
+  badDates   Int
+  badQty     Int
+  otherMonth Int
+  firstDay   String
+  lastDay    String
+  skus       Int
+  stores     Int
+  // Rows with «Другие» (or nothing) per text column.
+  notGiven   Json     @default("{}")
+  data       Bytes
+  dataSize   Int
+  fileSize   Int
+  userId     String?
+  createdAt  DateTime @default(now())
+}
+
+// The last file uploaded, kept as it was (the upload page offers it as «Последний загруженный
+// файл»): on the uploads volume under a random name (launches/sources/<uuid>.xlsx).
+model LaunchSource {
+  // Always "last".
+  id        String   @id
+  fileName  String
+  path      String
+  sizeBytes Int
+  month     String
+  userId    String?
+  createdAt DateTime @default(now())
+}
