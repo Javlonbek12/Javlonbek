@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Megaphone,
   PieChart,
+  Rocket,
   ListTodo,
   MapPinned,
   Network,
@@ -123,6 +124,17 @@ export const MODULES: ModuleEntry[] = [
     icon: Activity,
     roles: ALL_ROLES,
     group: "content",
+  },
+  // SKU launches compared by day of life (Smart Up's sales report, uploaded on its own). Comes
+  // with «Аналитика Connect»: the same people see it.
+  {
+    id: "launches",
+    titleKey: "nav.launches",
+    href: "/launches",
+    icon: Rocket,
+    roles: ALL_ROLES,
+    group: "content",
+    access: "connect",
   },
   // S&OP: the monthly workbook of production orders, shipments, sales and stocks. Off for every
   // role until the owner switches it on.
