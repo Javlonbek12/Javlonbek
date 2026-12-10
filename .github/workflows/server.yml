@@ -89,7 +89,8 @@ concurrency: server
 jobs:
   server:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
+    # Pinned to the same image as CI, so the apt packages it installs are known to exist.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       ACTION: ${{ github.event_name == 'schedule' && 'backup-cloud' || github.event_name == 'workflow_run' && 'deploy' || inputs.action }}
