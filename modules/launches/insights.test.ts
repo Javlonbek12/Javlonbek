@@ -144,10 +144,12 @@ describe("the blocks of one launch", () => {
     ]);
     // 90 packs on the shelf of 1 000 shipped.
     expect(i.pipe).toMatchObject({ sellIn: 1000, volume: 90, narrowed: false });
+    // Under half on the shelf, but not worse than Alpha: no «stuck» tip next to that verdict.
+    expect(i.pipe!.verdict).not.toBe("weak");
     // One region of 10 points: too small to rank; every point has a backwall.
     expect(i.regions).toBeNull();
     expect(i.backwall).toBeNull();
-    expect(i.suggestions.map((s) => s.kind)).toEqual(["repeat", "stuck", "slow"]);
+    expect(i.suggestions.map((s) => s.kind)).toEqual(["repeat", "slow"]);
   });
 
   it("waits with every block of a launch in flight before the window ends", () => {
@@ -213,10 +215,24 @@ describe("what to do next", () => {
         verdict: "good",
       },
     });
-    expect(s.map((x) => x.kind)).toEqual(["regions", "repeat", "stuck", "slow"]);
+    // 4 of 10 on the shelf is under half, but as usual for the other launches: no «stuck» tip.
+    expect(s.map((x) => x.kind)).toEqual(["regions", "repeat", "slow", "backwall"]);
     expect(s[0]).toMatchObject({
       regions: [region("Surkhandarya", 0.22), region("Kashkadarya", 0.52)],
     });
+  });
+
+  it("points at held-up packs only when the shelf share is under half and worse than usual", () => {
+    const pipe = { sellIn: 100, volume: 30, share: 0.3, narrowed: false };
+    const weak = { ...pipe, average: 0.5, verdict: "weak" as const };
+    expect(suggestionsOf({ ...quiet, pipe: weak })).toEqual([{ kind: "stuck", share: 0.3 }]);
+    // Nothing to compare with: the share alone decides.
+    expect(suggestionsOf({ ...quiet, pipe: { ...pipe, average: null, verdict: null } })).toEqual([
+      { kind: "stuck", share: 0.3 },
+    ]);
+    expect(suggestionsOf({ ...quiet, pipe: { ...pipe, average: 0.3, verdict: "usual" } })).toEqual(
+      [],
+    );
   });
 
   it("stays quiet when the numbers are fine", () => {

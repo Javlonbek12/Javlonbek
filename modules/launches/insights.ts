@@ -23,7 +23,8 @@ export const USUAL_BAND = 0.1;
 // A region takes part in «лучше / хуже всего» with at least this many active points in the window
 // (a region of 20 points reaches 100 % by chance).
 export const MIN_REGION_BASE = 30;
-// «Застряли»: less than half of what KT&G shipped reached the shelf in the window.
+// «Застряли»: less than half of what KT&G shipped reached the shelf in the window, and not
+// «как обычно» or better against the other launches (half is normal for some launches).
 export const STUCK_SHARE = 0.5;
 // The backwall rule of «Что сделать дальше»: points with a backwall list the launch this many
 // times as often as those without.
@@ -403,8 +404,15 @@ export function suggestionsOf(
   // Repeat clearly below the other launches.
   if (i.repeat?.verdict === "weak" && i.repeat.average !== null)
     out.push({ kind: "repeat", pct: i.repeat.pct, average: i.repeat.average });
-  // Less than half of KT&G's shipments on the shelf.
-  if (i.pipe && i.pipe.share < STUCK_SHARE) out.push({ kind: "stuck", share: i.pipe.share });
+  // Less than half of KT&G's shipments on the shelf, and worse than usual (or nothing to compare
+  // with): a «как обычно» block next to a «look where packs are held up» tip reads as a contradiction.
+  if (
+    i.pipe &&
+    i.pipe.share < STUCK_SHARE &&
+    i.pipe.verdict !== "usual" &&
+    i.pipe.verdict !== "good"
+  )
+    out.push({ kind: "stuck", share: i.pipe.share });
   // Half of the points reached clearly later than usual (or not at all).
   if (i.speed?.verdict === "weak" && i.speed.average !== null)
     out.push({ kind: "slow", days: i.speed.days, average: i.speed.average });
