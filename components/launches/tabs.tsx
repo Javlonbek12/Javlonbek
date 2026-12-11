@@ -1,6 +1,15 @@
 "use client";
 
-import { GitCompare, IdCard, Layers, ShieldCheck, Table2, Upload, Users } from "lucide-react";
+import {
+  GitCompare,
+  IdCard,
+  Layers,
+  ShieldCheck,
+  Sparkles,
+  Table2,
+  Upload,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -9,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { PARAM } from "@/modules/launches/filters";
 
 const TABS = [
+  { href: "/launches/insights", key: "launches.tabs.insights", icon: Sparkles, launch: true },
   { href: "/launches", key: "launches.tabs.overview", icon: Table2 },
   { href: "/launches/compare", key: "launches.tabs.compare", icon: GitCompare },
   { href: "/launches/card", key: "launches.tabs.card", icon: IdCard, launch: true },

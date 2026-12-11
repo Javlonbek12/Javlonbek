@@ -27,6 +27,36 @@ test("the grid of launches opens a launch's card with the filters kept", async (
   await noSidewaysScroll(page);
 });
 
+test("«Главное» answers plain questions about a launch, with the choice in the address", async ({
+  page,
+}) => {
+  await page.goto("/launches");
+  await page.getByRole("link", { name: "Главное" }).click();
+  await expect(page).toHaveURL(/\/launches\/insights/);
+  // The only wave, its 30 days complete, is the default.
+  await expect(page.getByText(/Смотрим: Волна 10\.02\.26/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Сколько магазинов взяли новинку?" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Что сделать дальше" })).toBeVisible();
+  // One wave: nothing to race against.
+  await expect(page.getByText(/Нужны хотя бы две волны/)).toBeVisible();
+  await noSidewaysScroll(page);
+
+  await page.getByRole("link", { name: /D\+14/ }).click();
+  await expect(page).toHaveURL(/w=14/);
+  await page.getByRole("link", { name: "Pine Test A", exact: true }).click();
+  await expect(page).toHaveURL(/l=s%3APine\+Test\+A/);
+  await expect(page.getByText(/Смотрим: Pine Test A — первые 14 дней/)).toBeVisible();
+  await page.getByText("Показать цифрами").first().click();
+  await noSidewaysScroll(page);
+  // «Подробнее →» opens the detailed tab with the same choice; «Назад» returns to the same view.
+  await page.getByRole("link", { name: "Подробнее" }).first().click();
+  await expect(page).toHaveURL(/\/launches\/card\?.*w=14/);
+  await page.goBack();
+  await expect(page.getByText(/Смотрим: Pine Test A — первые 14 дней/)).toBeVisible();
+});
+
 test("two launches compared against a baseline, cut to the shorter one", async ({ page }) => {
   const l = (id: string) => `l=${encodeURIComponent(id)}`;
   await page.goto(
